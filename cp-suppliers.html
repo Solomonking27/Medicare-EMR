@@ -1,0 +1,74 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<script src="edition.js"></script>
+<title>Community Pharmacy - Suppliers & Orders</title><style>*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#064e3b;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:20px} .sidebar h2 span{color:#6ee7b7}
+.sidebar a{display:block;color:#d1fae5;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#065f46;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:15px;margin-top:20px}
+.cards .card{margin:0}.cards h3{font-size:22px;margin-top:6px}small{color:#64748b}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:10px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.btn{background:#059669;color:white;border:none;padding:11px 16px;border-radius:8px;font-weight:bold;margin-top:14px;cursor:pointer}
+.btn.gray{background:#64748b}.btn.red{background:#dc2626}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}th,td{padding:9px;text-align:left;border-bottom:1px solid #e2e8f0}th{background:#f8fafc}
+.b{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:bold}.ok{background:#dcfce7;color:#166534}.warn{background:#fef9c3;color:#854d0e}.bad{background:#fee2e2;color:#991b1b}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#receipt{display:none}
+@media print{body *{visibility:hidden}#receipt,#receipt *{visibility:visible}#receipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px;background:#fff}}
+@media(max-width:800px){.sidebar{display:none}.main{margin-left:0}.row,.two{grid-template-columns:1fr}}</style></head><body>
+<div class="sidebar"><h2>Community <span>Pharmacy</span></h2><p style="font-size:12px;color:#a7f3d0" id="userInfo"></p><a href="cp-dashboard.html">📊 Dashboard</a><a href="cp-pos.html">🛒 Point of Sale</a><a href="cp-sales.html">🧾 Sales History</a><a href="cp-inventory.html">📦 Inventory</a><a href="cp-suppliers.html" class="active">🚚 Suppliers & Orders</a><a href="cp-customers.html">👥 Customers</a><a href="cp-register.html">📖 Rx Register</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a></div>
+<div class="main"><h1>🚚 Suppliers & Purchase Orders</h1><p style="color:#64748b;font-size:13px">Order stock, receive it into inventory with batch and expiry, and track what you owe.</p>
+<div class="cards" id="cards"></div>
+<div class="card"><h3>🏭 Suppliers</h3><div class="row"><div><label>Name *</label><input id="sn"></div><div><label>Phone</label><input id="sp"></div><div><label>Contact person</label><input id="sc"></div></div><label>Address / email</label><input id="sa"><button class="btn" onclick="addSup()">Add Supplier</button>
+<table><thead><tr><th>Supplier</th><th>Phone</th><th>Contact</th><th></th></tr></thead><tbody id="sl"></tbody></table></div>
+<div class="card"><h3>📝 New Purchase Order</h3><div class="row" style="grid-template-columns:1fr 1fr"><div><label>Supplier</label><select id="os"></select></div><div><label>Expected delivery</label><input id="oe" type="date"></div></div>
+<div class="row"><div><label>Drug</label><input id="ln"></div><div><label>Quantity</label><input id="lq" type="number" min="1"></div><div><label>Unit cost (₦)</label><input id="lc" type="number" min="0"></div></div>
+<button class="btn" onclick="addLine()">+ Add Line</button> <button class="btn gray" onclick="lowFill()">⚡ Fill from low stock</button>
+<table><thead><tr><th>Drug</th><th>Qty</th><th>Unit cost</th><th>Total</th><th></th></tr></thead><tbody id="lines"></tbody></table>
+<p style="font-weight:bold;margin-top:10px">Order total: <span id="lt">₦0</span></p><button class="btn" onclick="saveOrder()">Save Purchase Order</button></div>
+<div class="card" id="rp" style="display:none"></div>
+<div class="card"><h3>📦 Purchase Orders</h3><table><thead><tr><th>PO</th><th>Supplier</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody id="ol"></tbody></table></div></div>
+<script>
+const g=k=>JSON.parse(localStorage.getItem(k)||'[]'),N=n=>'₦'+(Math.round(n)||0).toLocaleString(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10),addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const getStock=()=>g('medicare_cp_stock'),getSales=()=>g('medicare_cp_sales');
+const putStock=s=>{try{localStorage.setItem('medicare_cp_stock',JSON.stringify(s))}catch(e){alert('Browser storage full - export a backup')}};
+const putSales=s=>localStorage.setItem('medicare_cp_sales',JSON.stringify(s));
+const pharmName=()=>(JSON.parse(localStorage.getItem('medicare_settings')||'{}').name||'Community Pharmacy');
+const status=b=>b.expiry&&b.expiry<today()?['Expired','bad']:b.expiry&&b.expiry<=addDays(90)?['Expiring','warn']:b.qty<=(b.reorder??10)?['Low stock','warn']:['OK','ok'];
+document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+function logout(){['medicare_user','medicare_role','medicare_mode'].forEach(k=>localStorage.removeItem(k));}
+const $=id=>document.getElementById(id),SU=()=>g('medicare_cp_suppliers'),OR=()=>g('medicare_cp_orders'),sv=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let lines=[];
+function addSup(){let n=$('sn').value.trim();if(!n)return alert('Supplier name required');let L=SU();L.push({id:Date.now(),name:n,phone:$('sp').value.trim(),contact:$('sc').value.trim(),address:$('sa').value.trim()});sv('medicare_cp_suppliers',L);['sn','sp','sc','sa'].forEach(i=>$(i).value='');draw();}
+function delSup(id){if(confirm('Delete this supplier?')){sv('medicare_cp_suppliers',SU().filter(s=>s.id!==id));draw();}}
+function addLine(){let n=$('ln').value.trim(),q=parseInt($('lq').value)||0,c=parseInt($('lc').value)||0;if(!n||q<1)return alert('Drug and quantity required');lines.push({name:n,qty:q,cost:c});['ln','lq','lc'].forEach(i=>$(i).value='');drawLines();}
+function lowFill(){let by={};getStock().forEach(b=>{if(b.expiry<today())return;let o=by[b.name]=by[b.name]||{q:0,r:b.reorder??10,c:0};o.q+=b.qty;o.c=b.cost||o.c;});
+ lines=Object.entries(by).filter(([n,o])=>o.q<=o.r).map(([n,o])=>({name:n,qty:Math.max(1,o.r*2-o.q),cost:o.c}));if(!lines.length)alert('Nothing is low on stock');drawLines();}
+function drawLines(){$('lines').innerHTML=lines.map((l,i)=>`<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td>${N(l.cost)}</td><td>${N(l.qty*l.cost)}</td><td><button onclick="lines.splice(${i},1);drawLines()" style="border:none;background:none;color:#dc2626;cursor:pointer">✕</button></td></tr>`).join('')||'<tr><td colspan="5" style="color:#94a3b8">No lines yet</td></tr>';$('lt').innerText=N(lines.reduce((t,l)=>t+l.qty*l.cost,0));}
+function saveOrder(){let s=$('os').value;if(!s)return alert('Add a supplier first');if(!lines.length)return alert('Add at least one drug');
+ let O=OR();O.unshift({id:Date.now(),no:'PO-'+String(O.length+1).padStart(4,'0'),date:today(),expected:$('oe').value,supplier:s,lines:lines.slice(),total:lines.reduce((t,l)=>t+l.qty*l.cost,0),status:'Ordered',paid:false});sv('medicare_cp_orders',O);lines=[];drawLines();draw();}
+function setStatus(id,st){let O=OR();O.find(o=>o.id===id).status=st;sv('medicare_cp_orders',O);draw();}
+function togglePaid(id){let O=OR(),o=O.find(x=>x.id===id);o.paid=!o.paid;sv('medicare_cp_orders',O);draw();}
+function receive(id){let o=OR().find(x=>x.id===id),S=getStock();$('rp').style.display='block';
+ $('rp').innerHTML=`<h3>Receive ${esc(o.no)} from ${esc(o.supplier)}</h3><p style="font-size:13px;color:#64748b">Enter batch, expiry and selling price for each item received.</p><table><thead><tr><th>Drug</th><th>Qty</th><th>Batch</th><th>Expiry *</th><th>Selling price *</th></tr></thead><tbody>${o.lines.map((l,i)=>{let ex=S.filter(s=>s.name.toLowerCase()===l.name.toLowerCase()).pop();return `<tr><td>${esc(l.name)}</td><td>${l.qty}</td><td><input id="b${i}" style="width:110px"></td><td><input id="x${i}" type="date"></td><td><input id="y${i}" type="number" value="${ex?ex.price:''}" style="width:110px"></td></tr>`}).join('')}</tbody></table><button class="btn" onclick="confirmReceive(${id})">✅ Confirm Receipt & Add to Stock</button> <button class="btn gray" onclick="$('rp').style.display='none'">Cancel</button>`;$('rp').scrollIntoView({behavior:'smooth'});}
+function confirmReceive(id){let O=OR(),o=O.find(x=>x.id===id),S=getStock();
+ for(let i=0;i<o.lines.length;i++)if(!$('x'+i).value||!(parseInt($('y'+i).value)>0))return alert('Expiry date and selling price are required for every item');
+ o.lines.forEach((l,i)=>{let b=$('b'+i).value.trim(),e=$('x'+i).value,p=parseInt($('y'+i).value),ex=S.find(s=>s.name.toLowerCase()===l.name.toLowerCase())||{},x=S.find(s=>s.name.toLowerCase()===l.name.toLowerCase()&&s.batch===b&&s.expiry===e);
+  if(x){x.qty+=l.qty;x.price=p;x.cost=l.cost||x.cost;}else S.push({id:Date.now()+i,name:l.name,cat:ex.cat||'Others',supplier:o.supplier,batch:b,expiry:e,qty:l.qty,cost:l.cost,price:p,reorder:ex.reorder||10,rx:!!ex.rx});});
+ putStock(S);o.status='Received';o.receivedAt=new Date().toLocaleString();sv('medicare_cp_orders',O);$('rp').style.display='none';draw();alert('Stock updated');}
+function draw(){
+ let S=SU(),O=OR(),owed=O.filter(o=>o.status==='Received'&&!o.paid).reduce((t,o)=>t+o.total,0);
+ $('cards').innerHTML=`<div class="card"><small>Suppliers</small><h3>${S.length}</h3></div><div class="card"><small>Open orders</small><h3>${O.filter(o=>o.status==='Ordered').length}</h3></div><div class="card"><small>Owed to suppliers</small><h3 style="${owed?'color:#dc2626':''}">${N(owed)}</h3></div>`;
+ $('sl').innerHTML=S.map(s=>`<tr><td><b>${esc(s.name)}</b><br><small>${esc(s.address)}</small></td><td>${esc(s.phone)}</td><td>${esc(s.contact)}</td><td><button onclick="delSup(${s.id})" style="border:none;background:none;color:#dc2626;cursor:pointer">Delete</button></td></tr>`).join('')||'<tr><td colspan="4" style="color:#94a3b8">No suppliers yet</td></tr>';
+ $('os').innerHTML=S.map(s=>`<option>${esc(s.name)}</option>`).join('')||'<option value="">Add a supplier first</option>';
+ $('ol').innerHTML=O.map(o=>`<tr><td><b>${esc(o.no)}</b><br><small>${esc(o.date)}${o.expected?' • due '+esc(o.expected):''}</small></td><td>${esc(o.supplier)}</td><td>${o.lines.map(l=>esc(l.name)+' x'+l.qty).join('<br>')}</td><td>${N(o.total)}</td><td><span class="b ${o.status==='Received'?'ok':o.status==='Cancelled'?'bad':'warn'}">${o.status}</span>${o.status==='Received'?` <span class="b ${o.paid?'ok':'bad'}">${o.paid?'Paid':'Unpaid'}</span>`:''}</td><td>${o.status==='Ordered'?`<button onclick="receive(${o.id})" style="border:none;background:none;color:#059669;cursor:pointer;font-weight:bold">Receive</button> <button onclick="setStatus(${o.id},'Cancelled')" style="border:none;background:none;color:#dc2626;cursor:pointer">Cancel</button>`:o.status==='Received'?`<button onclick="togglePaid(${o.id})" style="border:none;background:none;color:#0284c7;cursor:pointer">Mark ${o.paid?'unpaid':'paid'}</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" style="color:#94a3b8;text-align:center">No orders yet</td></tr>';
+}
+drawLines();draw();
+</script></body></html>

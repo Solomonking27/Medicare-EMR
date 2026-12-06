@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<script src="edition.js"></script>
+<title>Community Pharmacy - Point of Sale</title><style>*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#064e3b;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:20px} .sidebar h2 span{color:#6ee7b7}
+.sidebar a{display:block;color:#d1fae5;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#065f46;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:15px;margin-top:20px}
+.cards .card{margin:0}.cards h3{font-size:22px;margin-top:6px}small{color:#64748b}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:10px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.btn{background:#059669;color:white;border:none;padding:11px 16px;border-radius:8px;font-weight:bold;margin-top:14px;cursor:pointer}
+.btn.gray{background:#64748b}.btn.red{background:#dc2626}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}th,td{padding:9px;text-align:left;border-bottom:1px solid #e2e8f0}th{background:#f8fafc}
+.b{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:bold}.ok{background:#dcfce7;color:#166534}.warn{background:#fef9c3;color:#854d0e}.bad{background:#fee2e2;color:#991b1b}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#receipt{display:none}
+@media print{body *{visibility:hidden}#receipt,#receipt *{visibility:visible}#receipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px;background:#fff}}
+@media(max-width:800px){.sidebar{display:none}.main{margin-left:0}.row,.two{grid-template-columns:1fr}}</style></head><body>
+<div class="sidebar"><h2>Community <span>Pharmacy</span></h2><p style="font-size:12px;color:#a7f3d0" id="userInfo"></p><a href="cp-dashboard.html">📊 Dashboard</a><a href="cp-pos.html" class="active">🛒 Point of Sale</a><a href="cp-sales.html">🧾 Sales History</a><a href="cp-inventory.html">📦 Inventory</a><a href="cp-suppliers.html">🚚 Suppliers & Orders</a><a href="cp-customers.html">👥 Customers</a><a href="cp-register.html">📖 Rx Register</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a></div>
+<div class="main"><h1>🛒 Point of Sale</h1><p style="color:#64748b;font-size:13px">Search, tap to add, complete sale. Oldest-expiry stock is sold first.</p>
+<div class="two"><div class="card"><input id="q" placeholder="Search drug..." oninput="list()" autofocus><table><tbody id="res"></tbody></table></div>
+<div class="card"><h3>🧾 Current Sale</h3><table><thead><tr><th>Item</th><th>Qty</th><th>Total</th><th></th></tr></thead><tbody id="cart"></tbody></table>
+<label>Customer name (optional)</label><input id="cu" list="cl"><datalist id="cl"></datalist><div class="row" style="grid-template-columns:1fr 1fr"><div><label>Discount (₦)</label><input id="d" type="number" value="0" min="0" oninput="draw()"></div><div><label>Payment</label><select id="pm"><option>Cash</option><option>Transfer</option><option>POS</option></select></div></div>
+<label>Amount received (₦)</label><input id="rc" type="number" min="0" oninput="draw()">
+<p style="font-size:20px;font-weight:bold;margin-top:12px">Total: <span id="tot">₦0</span></p><p id="chg" style="color:#059669"></p>
+<button class="btn" onclick="done()">✅ Complete Sale</button> <button class="btn gray" onclick="cart=[];draw()">Clear</button></div></div><div id="receipt"></div></div>
+<script>
+const g=k=>JSON.parse(localStorage.getItem(k)||'[]'),N=n=>'₦'+(Math.round(n)||0).toLocaleString(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10),addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const getStock=()=>g('medicare_cp_stock'),getSales=()=>g('medicare_cp_sales');
+const putStock=s=>{try{localStorage.setItem('medicare_cp_stock',JSON.stringify(s))}catch(e){alert('Browser storage full - export a backup')}};
+const putSales=s=>localStorage.setItem('medicare_cp_sales',JSON.stringify(s));
+const pharmName=()=>(JSON.parse(localStorage.getItem('medicare_settings')||'{}').name||'Community Pharmacy');
+const status=b=>b.expiry&&b.expiry<today()?['Expired','bad']:b.expiry&&b.expiry<=addDays(90)?['Expiring','warn']:b.qty<=(b.reorder??10)?['Low stock','warn']:['OK','ok'];
+document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+function logout(){['medicare_user','medicare_role','medicare_mode'].forEach(k=>localStorage.removeItem(k));}
+let cart=[];
+const usable=n=>getStock().filter(s=>s.name===n&&s.qty>0&&s.expiry>=today()).sort((a,b)=>a.expiry.localeCompare(b.expiry));
+const avail=n=>usable(n).reduce((t,b)=>t+b.qty,0);
+function alloc(n,q){let out=[];for(const b of usable(n)){if(q<=0)break;let t=Math.min(q,b.qty);out.push({id:b.id,take:t,price:b.price});q-=t;}return out;}
+const lineTotal=c=>alloc(c.name,c.qty).reduce((t,a)=>t+a.take*a.price,0);
+function list(){
+ let q=document.getElementById('q').value.toLowerCase(),seen={};
+ let names=[...new Set(getStock().map(s=>s.name))].filter(n=>n.toLowerCase().includes(q)&&avail(n)>0).slice(0,12);
+ document.getElementById('res').innerHTML=names.map(n=>{let b=usable(n)[0];return `<tr style="cursor:pointer" onclick="addItem(this.dataset.n)" data-n="${esc(n)}"><td><b>${esc(n)}</b>${b.rx?' <span class="b bad">Rx</span>':''}<br><small>${avail(n)} in stock</small></td><td style="text-align:right">${N(b.price)}</td></tr>`}).join('')||'<tr><td style="color:#94a3b8">'+(q?'No matching drug in stock':'Type to search')+'</td></tr>';
+}
+function addItem(n){
+ let b=usable(n)[0];if(!b)return;
+ if(b.rx&&!cart.find(c=>c.name===n)&&!confirm('PRESCRIPTION-ONLY drug.\nHave you seen and verified a valid prescription?'))return;
+ let w=allergyWarn(n);if(w&&!confirm('ALLERGY WARNING - '+w+' - Sell anyway?'))return;
+ let c=cart.find(c=>c.name===n);if(c){if(c.qty<avail(n))c.qty++;else alert('No more stock');}else cart.push({name:n,qty:1});draw();
+}
+const AMAP={penicillin:['amoxicillin','augmentin','ampicillin','flucloxacillin','clavulan'],sulfa:['septrin','sulfadiazine'],aspirin:['aspirin','ibuprofen','diclofenac','naproxen'],nsaid:['aspirin','ibuprofen','diclofenac','naproxen']};
+function allergyWarn(n){let name=document.getElementById('cu').value.trim().toLowerCase(),c=g('medicare_cp_customers').find(x=>x.name.toLowerCase()===name);if(!c||!c.allergy)return '';
+ let a=c.allergy.toLowerCase(),d=n.toLowerCase();if(a==='none')return '';if(a.includes(d.split(' ')[0]))return c.name+' has a listed allergy: '+c.allergy;
+ for(let k in AMAP)if(a.includes(k)&&AMAP[k].some(x=>d.includes(x)))return c.name+' is allergic to '+c.allergy+' - '+n+' is related';return '';}
+function setQty(i,v){let q=parseInt(v)||1;cart[i].qty=Math.max(1,Math.min(q,avail(cart[i].name)));draw();}
+function total(){let sub=cart.reduce((t,c)=>t+lineTotal(c),0),d=Math.min(parseInt(document.getElementById('d').value)||0,sub);return{sub,d,total:sub-d};}
+function draw(){
+ document.getElementById('cart').innerHTML=cart.map((c,i)=>`<tr><td>${esc(c.name)}</td><td><input type="number" value="${c.qty}" min="1" style="width:60px;padding:5px" onchange="setQty(${i},this.value)"></td><td>${N(lineTotal(c))}</td><td><button onclick="cart.splice(${i},1);draw()" style="border:none;background:none;color:#dc2626;cursor:pointer">✕</button></td></tr>`).join('')||'<tr><td colspan="4" style="color:#94a3b8">Cart is empty</td></tr>';
+ let t=total(),rc=parseInt(document.getElementById('rc').value)||0;
+ document.getElementById('tot').innerText=N(t.total);document.getElementById('chg').innerText=rc>=t.total&&rc>0?'Change: '+N(rc-t.total):rc>0?'Short by '+N(t.total-rc):'';list();
+}
+function done(){
+ if(!cart.length)return alert('Cart is empty');
+ let t=total(),pm=document.getElementById('pm').value,rc=parseInt(document.getElementById('rc').value)||0;
+ if(pm==='Cash'&&rc&&rc<t.total)return alert('Amount received is less than the total');
+ let S=getStock(),items=[];
+ for(const c of cart){let a=alloc(c.name,c.qty);if(a.reduce((x,y)=>x+y.take,0)<c.qty)return alert('Not enough stock for '+c.name);
+  a.forEach(x=>{S.find(s=>s.id===x.id).qty-=x.take;});items.push({name:c.name,qty:c.qty,total:lineTotal(c),batches:a.map(x=>({id:x.id,take:x.take}))});}
+ putStock(S);
+ let sale={id:Date.now(),time:new Date().toLocaleString(),date:today(),customer:document.getElementById('cu').value.trim(),items,subtotal:t.sub,discount:t.d,total:t.total,method:pm,received:rc,cashier:localStorage.getItem('medicare_user')||''};
+ let L=getSales();L.unshift(sale);putSales(L);
+ document.getElementById('receipt').innerHTML=`<div style="text-align:center"><h2>${esc(pharmName())}</h2><p style="font-size:13px">Sales Receipt • ${esc(sale.time)}</p><hr></div><table style="width:100%;font-size:14px">${items.map(i=>`<tr><td>${esc(i.name)} x${i.qty}</td><td style="text-align:right">${N(i.total)}</td></tr>`).join('')}</table><hr><p style="text-align:right"><b>Total: ${N(sale.total)}</b><br>Paid by ${pm}${rc?' • Received '+N(rc):''}</p><p style="text-align:center;margin-top:14px;font-size:12px">Served by ${esc(sale.cashier)}<br>Thank you. Get well soon!</p>`;
+ cart=[];document.getElementById('rc').value='';document.getElementById('d').value=0;document.getElementById('cu').value='';draw();
+ if(confirm('Sale saved ('+N(sale.total)+'). Print receipt?'))window.print();
+}
+document.getElementById('cl').innerHTML=g('medicare_cp_customers').map(c=>'<option value="'+esc(c.name)+'">').join('');
+draw();
+</script></body></html>

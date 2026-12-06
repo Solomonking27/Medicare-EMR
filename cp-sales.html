@@ -1,0 +1,79 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<script src="edition.js"></script>
+<title>Community Pharmacy - Sales History</title><style>*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#064e3b;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:20px} .sidebar h2 span{color:#6ee7b7}
+.sidebar a{display:block;color:#d1fae5;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#065f46;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:15px;margin-top:20px}
+.cards .card{margin:0}.cards h3{font-size:22px;margin-top:6px}small{color:#64748b}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:10px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.btn{background:#059669;color:white;border:none;padding:11px 16px;border-radius:8px;font-weight:bold;margin-top:14px;cursor:pointer}
+.btn.gray{background:#64748b}.btn.red{background:#dc2626}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}th,td{padding:9px;text-align:left;border-bottom:1px solid #e2e8f0}th{background:#f8fafc}
+.b{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:bold}.ok{background:#dcfce7;color:#166534}.warn{background:#fef9c3;color:#854d0e}.bad{background:#fee2e2;color:#991b1b}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#receipt{display:none}
+@media print{body *{visibility:hidden}#receipt,#receipt *{visibility:visible}#receipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px;background:#fff}}
+@media(max-width:800px){.sidebar{display:none}.main{margin-left:0}.row,.two{grid-template-columns:1fr}}</style></head><body>
+<div class="sidebar"><h2>Community <span>Pharmacy</span></h2><p style="font-size:12px;color:#a7f3d0" id="userInfo"></p><a href="cp-dashboard.html">📊 Dashboard</a><a href="cp-pos.html">🛒 Point of Sale</a><a href="cp-sales.html" class="active">🧾 Sales History</a><a href="cp-inventory.html">📦 Inventory</a><a href="cp-suppliers.html">🚚 Suppliers & Orders</a><a href="cp-customers.html">👥 Customers</a><a href="cp-register.html">📖 Rx Register</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a></div>
+<div class="main"><h1>🧾 Sales History</h1><p style="color:#64748b;font-size:13px">Reprint receipts, return items or void a sale. Stock is put back automatically.</p>
+<div class="card"><div class="row"><div><label>From</label><input id="f1" type="date" oninput="draw()"></div><div><label>To</label><input id="f2" type="date" oninput="draw()"></div><div><label>Search customer / drug / cashier</label><input id="q" oninput="draw()"></div></div>
+<p id="sum" style="margin-top:12px;font-weight:bold"></p><table><thead><tr><th>Time</th><th>Customer</th><th>Items</th><th>Payment</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody id="t"></tbody></table></div>
+<div class="card" id="panel" style="display:none"></div><div id="receipt"></div></div>
+<script>
+const g=k=>JSON.parse(localStorage.getItem(k)||'[]'),N=n=>'₦'+(Math.round(n)||0).toLocaleString(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10),addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const getStock=()=>g('medicare_cp_stock'),getSales=()=>g('medicare_cp_sales');
+const putStock=s=>{try{localStorage.setItem('medicare_cp_stock',JSON.stringify(s))}catch(e){alert('Browser storage full - export a backup')}};
+const putSales=s=>localStorage.setItem('medicare_cp_sales',JSON.stringify(s));
+const pharmName=()=>(JSON.parse(localStorage.getItem('medicare_settings')||'{}').name||'Community Pharmacy');
+const status=b=>b.expiry&&b.expiry<today()?['Expired','bad']:b.expiry&&b.expiry<=addDays(90)?['Expiring','warn']:b.qty<=(b.reorder??10)?['Low stock','warn']:['OK','ok'];
+document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+function logout(){['medicare_user','medicare_role','medicare_mode'].forEach(k=>localStorage.removeItem(k));}
+const $=id=>document.getElementById(id);let sel=null;
+const canEdit=()=>['Pharmacist','Admin'].includes(localStorage.getItem('medicare_role'));
+const net=s=>s.status==='Voided'?0:s.total-(s.refunded||0);
+$('f1').value=addDays(-30);$('f2').value=today();
+function draw(){
+ let a=$('f1').value||'0000',b=$('f2').value||'9999',q=$('q').value.toLowerCase();
+ let L=getSales().filter(s=>s.date>=a&&s.date<=b&&((s.customer||'')+s.cashier+s.items.map(i=>i.name).join(' ')).toLowerCase().includes(q));
+ $('sum').innerText=L.length+' sales • Net total '+N(L.reduce((t,s)=>t+net(s),0));
+ $('t').innerHTML=L.map(s=>{let v=s.status==='Voided';return `<tr><td>${esc(s.time)}</td><td>${esc(s.customer)||'-'}</td><td>${s.items.map(i=>esc(i.name)+' x'+i.qty).join('<br>')}</td><td>${esc(s.method)}</td><td><b>${N(net(s))}</b>${s.refunded&&!v?'<br><small>refunded '+N(s.refunded)+'</small>':''}</td><td><span class="b ${v?'bad':s.refunded?'warn':'ok'}">${v?'Voided':s.refunded?'Part-returned':'Completed'}</span></td><td><button onclick="view(${s.id})" style="border:none;background:none;color:#059669;cursor:pointer;font-weight:bold">Open</button></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#94a3b8;text-align:center;padding:20px">No sales in this range</td></tr>';
+}
+function restore(S,it,r){let rem=r;(it.batches||[]).forEach(b=>{if(rem<1)return;let t=Math.min(rem,b.take-(b.ret||0)),st=S.find(x=>x.id===b.id);if(st&&t>0){st.qty+=t;b.ret=(b.ret||0)+t;rem-=t;}});
+ if(rem>0){let st=S.filter(x=>x.name===it.name).sort((a,b)=>b.expiry.localeCompare(a.expiry))[0];if(st)st.qty+=rem;}}
+function view(id){
+ sel=id;let s=getSales().find(x=>x.id===id),p=$('panel'),v=s.status==='Voided';p.style.display='block';
+ p.innerHTML=`<h3>${esc(s.time)} • ${esc(s.customer)||'Walk-in'} • ${N(s.total)}</h3><p style="font-size:13px;color:#64748b">Paid by ${esc(s.method)} • Served by ${esc(s.cashier)}${v?' • <b style="color:#dc2626">VOIDED: '+esc(s.voidReason)+' ('+esc(s.voidedBy)+')</b>':''}</p>
+ <table><thead><tr><th>Item</th><th>Sold</th><th>Returned</th>${v?'':'<th>Return now</th>'}</tr></thead><tbody>${s.items.map((it,i)=>`<tr><td>${esc(it.name)}</td><td>${it.qty}</td><td>${it.returned||0}</td>${v?'':`<td><input id="r${i}" type="number" min="0" max="${it.qty-(it.returned||0)}" value="0" style="width:70px"></td>`}</tr>`).join('')}</tbody></table>
+ ${(s.returns||[]).map(r=>`<p style="font-size:12px;color:#64748b">↩ ${esc(r.time)} - ${esc(r.items.join(', '))} - refund ${N(r.amount)} - ${esc(r.reason)} (${esc(r.by)})</p>`).join('')}
+ ${v?'':`<label>Reason *</label><input id="why" placeholder="e.g. wrong drug, customer changed mind"><button class="btn" onclick="doReturn()">↩ Return Selected Items</button> <button class="btn red" onclick="doVoid()">🚫 Void Entire Sale</button> `}<button class="btn gray" onclick="reprint()">🖨️ Reprint Receipt</button>`;
+ p.scrollIntoView({behavior:'smooth'});
+}
+function doReturn(){
+ if(!canEdit())return alert('Only a Pharmacist or Admin can process returns');
+ let reason=$('why').value.trim();if(!reason)return alert('Enter a reason');
+ let L=getSales(),s=L.find(x=>x.id===sel),S=getStock(),amt=0,log=[],ratio=s.subtotal?s.total/s.subtotal:1;
+ s.items.forEach((it,i)=>{let r=Math.min(parseInt($('r'+i).value)||0,it.qty-(it.returned||0));if(r<1)return;amt+=Math.round(it.total/it.qty*r*ratio);restore(S,it,r);it.returned=(it.returned||0)+r;log.push(it.name+' x'+r);});
+ if(!log.length)return alert('Enter a quantity to return');
+ s.refunded=(s.refunded||0)+amt;(s.returns=s.returns||[]).push({time:new Date().toLocaleString(),by:localStorage.getItem('medicare_user'),reason,items:log,amount:amt});
+ putStock(S);putSales(L);alert('Return recorded. Refund the customer '+N(amt));view(sel);draw();
+}
+function doVoid(){
+ if(!canEdit())return alert('Only a Pharmacist or Admin can void a sale');
+ let reason=$('why').value.trim();if(!reason)return alert('Enter a reason');
+ if(!confirm('Void this whole sale and put the stock back?'))return;
+ let L=getSales(),s=L.find(x=>x.id===sel),S=getStock();
+ s.items.forEach(it=>{let r=it.qty-(it.returned||0);if(r>0){restore(S,it,r);it.returned=it.qty;}});
+ s.status='Voided';s.voidReason=reason;s.voidedBy=localStorage.getItem('medicare_user');putStock(S);putSales(L);view(sel);draw();
+}
+function reprint(){let s=getSales().find(x=>x.id===sel);$('receipt').innerHTML=`<div style="text-align:center"><h2>${esc(pharmName())}</h2><p style="font-size:13px">${s.status==='Voided'?'VOIDED SALE':'Receipt (copy)'} • ${esc(s.time)}</p><hr></div><table style="width:100%;font-size:14px">${s.items.map(i=>`<tr><td>${esc(i.name)} x${i.qty}</td><td style="text-align:right">${N(i.total)}</td></tr>`).join('')}</table><hr><p style="text-align:right"><b>Total: ${N(s.total)}</b>${s.refunded?'<br>Refunded: '+N(s.refunded):''}</p>`;window.print();}
+draw();
+</script></body></html>

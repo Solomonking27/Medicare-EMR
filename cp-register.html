@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<script src="edition.js"></script>
+<title>Community Pharmacy - Rx Register</title><style>*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#064e3b;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:20px} .sidebar h2 span{color:#6ee7b7}
+.sidebar a{display:block;color:#d1fae5;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#065f46;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:15px;margin-top:20px}
+.cards .card{margin:0}.cards h3{font-size:22px;margin-top:6px}small{color:#64748b}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:10px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.btn{background:#059669;color:white;border:none;padding:11px 16px;border-radius:8px;font-weight:bold;margin-top:14px;cursor:pointer}
+.btn.gray{background:#64748b}.btn.red{background:#dc2626}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}th,td{padding:9px;text-align:left;border-bottom:1px solid #e2e8f0}th{background:#f8fafc}
+.b{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:bold}.ok{background:#dcfce7;color:#166534}.warn{background:#fef9c3;color:#854d0e}.bad{background:#fee2e2;color:#991b1b}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#receipt{display:none}
+@media print{body *{visibility:hidden}#receipt,#receipt *{visibility:visible}#receipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px;background:#fff}}
+@media(max-width:800px){.sidebar{display:none}.main{margin-left:0}.row,.two{grid-template-columns:1fr}}</style></head><body>
+<div class="sidebar"><h2>Community <span>Pharmacy</span></h2><p style="font-size:12px;color:#a7f3d0" id="userInfo"></p><a href="cp-dashboard.html">📊 Dashboard</a><a href="cp-pos.html">🛒 Point of Sale</a><a href="cp-sales.html">🧾 Sales History</a><a href="cp-inventory.html">📦 Inventory</a><a href="cp-suppliers.html">🚚 Suppliers & Orders</a><a href="cp-customers.html">👥 Customers</a><a href="cp-register.html" class="active">📖 Rx Register</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a></div>
+<div class="main"><h1>📖 Prescription & Controlled-Drug Register</h1><p style="color:#64748b;font-size:13px">A permanent log of prescriptions and restricted drugs. Entries cannot be edited or deleted - fix mistakes with a correction note.</p>
+<div class="card"><h3>➕ New Entry</h3><div class="row"><div><label>Date</label><input id="d" type="date"></div><div><label>Register</label><select id="ty"><option>Prescription</option><option>Controlled drug</option><option>Poison</option><option>Correction note</option></select></div><div><label>Drug</label><input id="dg" list="dl"><datalist id="dl"></datalist></div></div>
+<div class="row"><div><label>Patient name *</label><input id="pn"></div><div><label>Age</label><input id="pa"></div><div><label>Phone / address</label><input id="pc"></div></div>
+<div class="row"><div><label>Prescriber *</label><input id="pr" placeholder="Dr. name"></div><div><label>Facility / MDCN no.</label><input id="pf"></div><div><label>Quantity *</label><input id="qy" type="number" min="1"></div></div>
+<div class="row" style="grid-template-columns:1fr 2fr"><div><label>Balance after (optional)</label><input id="bl" type="number"></div><div><label>Note (required for a correction - quote the entry number)</label><input id="nt"></div></div>
+<label style="display:flex;gap:8px;align-items:center"><input id="ded" type="checkbox" style="width:auto;margin:0"> Also deduct from stock (tick only if this was NOT sold through Point of Sale)</label>
+<button class="btn" onclick="addEntry()">Add to Register</button> <span id="m" style="font-size:13px"></span></div>
+<div class="card"><h3>📋 Register</h3><div class="row" style="grid-template-columns:1fr 2fr"><div><select id="ft" onchange="draw()"><option value="">All registers</option><option>Prescription</option><option>Controlled drug</option><option>Poison</option><option>Correction note</option></select></div><div><input id="fq" placeholder="Search patient, drug, prescriber..." oninput="draw()"></div></div>
+<table><thead><tr><th>No.</th><th>Date</th><th>Register</th><th>Patient</th><th>Prescriber</th><th>Drug</th><th>Qty</th><th>Balance</th><th>By</th><th>Note</th></tr></thead><tbody id="t"></tbody></table>
+<button class="btn" onclick="csv()">⬇️ Export CSV</button> <button class="btn gray" onclick="printReg()">🖨️ Print</button></div><div id="receipt"></div></div>
+<script>
+const g=k=>JSON.parse(localStorage.getItem(k)||'[]'),N=n=>'₦'+(Math.round(n)||0).toLocaleString(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10),addDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const getStock=()=>g('medicare_cp_stock'),getSales=()=>g('medicare_cp_sales');
+const putStock=s=>{try{localStorage.setItem('medicare_cp_stock',JSON.stringify(s))}catch(e){alert('Browser storage full - export a backup')}};
+const putSales=s=>localStorage.setItem('medicare_cp_sales',JSON.stringify(s));
+const pharmName=()=>(JSON.parse(localStorage.getItem('medicare_settings')||'{}').name||'Community Pharmacy');
+const status=b=>b.expiry&&b.expiry<today()?['Expired','bad']:b.expiry&&b.expiry<=addDays(90)?['Expiring','warn']:b.qty<=(b.reorder??10)?['Low stock','warn']:['OK','ok'];
+document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+function logout(){['medicare_user','medicare_role','medicare_mode'].forEach(k=>localStorage.removeItem(k));}
+const $=id=>document.getElementById(id),RG=()=>g('medicare_cp_register');
+$('d').value=today();$('dl').innerHTML=[...new Set(getStock().map(s=>s.name))].map(n=>`<option value="${esc(n)}">`).join('');
+function addEntry(){
+ let v=id=>$(id).value.trim(),ty=v('ty'),qty=parseInt(v('qy'))||0,m=$('m'),err=t=>{m.style.color='red';m.innerText=t;};
+ let e={date:v('d')||today(),type:ty,patient:v('pn'),age:v('pa'),contact:v('pc'),prescriber:v('pr'),facility:v('pf'),drug:v('dg'),qty,note:v('nt')};
+ if(ty==='Correction note'){if(!e.note)return err('A correction note must say what is being corrected');}
+ else{if(!e.patient||!e.drug||qty<1)return err('Patient, drug and quantity are required');if(ty!=='Poison'&&!e.prescriber)return err('Prescriber is required');}
+ e.balance=$('bl').value===''?'':parseInt($('bl').value);
+ if($('ded').checked&&ty!=='Correction note'){
+  let B=getStock().filter(s=>s.name.toLowerCase()===e.drug.toLowerCase()&&s.qty>0&&s.expiry>=today()).sort((a,b)=>a.expiry.localeCompare(b.expiry)),tot=B.reduce((a,b)=>a+b.qty,0);
+  if(tot<qty)return err('Only '+tot+' of that drug in stock');
+  let S=getStock(),rem=qty;B.forEach(b=>{let x=Math.min(rem,b.qty);S.find(s=>s.id===b.id).qty-=x;rem-=x;});putStock(S);e.balance=tot-qty;}
+ let R=RG();e.id=Date.now();e.no='REG-'+String(R.length+1).padStart(5,'0');e.time=new Date().toLocaleString();e.by=localStorage.getItem('medicare_user')||'';
+ R.push(e);localStorage.setItem('medicare_cp_register',JSON.stringify(R));
+ m.style.color='green';m.innerText='✅ '+e.no+' recorded';['pn','pa','pc','pr','pf','dg','qy','bl','nt'].forEach(i=>$(i).value='');$('ded').checked=false;draw();
+}
+const rows=()=>{let t=$('ft').value,q=$('fq').value.toLowerCase();return RG().filter(e=>(!t||e.type===t)&&(e.patient+e.drug+e.prescriber+e.no).toLowerCase().includes(q)).reverse();};
+function draw(){$('t').innerHTML=rows().map(e=>`<tr><td><b>${esc(e.no)}</b></td><td>${esc(e.date)}</td><td>${esc(e.type)}</td><td>${esc(e.patient)}<br><small>${esc(e.age)} ${esc(e.contact)}</small></td><td>${esc(e.prescriber)}<br><small>${esc(e.facility)}</small></td><td>${esc(e.drug)}</td><td>${e.qty||''}</td><td>${e.balance===''?'-':e.balance}</td><td>${esc(e.by)}</td><td>${esc(e.note)}</td></tr>`).join('')||'<tr><td colspan="10" style="color:#94a3b8;text-align:center;padding:20px">No entries yet</td></tr>';}
+function printReg(){$('receipt').innerHTML=`<h2>${esc(pharmName())} - Register</h2><p style="font-size:12px">Printed ${new Date().toLocaleString()}</p><table style="width:100%;font-size:11px;border-collapse:collapse" border="1" cellpadding="4"><tr><th>No.</th><th>Date</th><th>Type</th><th>Patient</th><th>Prescriber</th><th>Drug</th><th>Qty</th><th>Bal.</th><th>By</th><th>Note</th></tr>${rows().reverse().map(e=>`<tr><td>${esc(e.no)}</td><td>${esc(e.date)}</td><td>${esc(e.type)}</td><td>${esc(e.patient)}</td><td>${esc(e.prescriber)}</td><td>${esc(e.drug)}</td><td>${e.qty||''}</td><td>${e.balance}</td><td>${esc(e.by)}</td><td>${esc(e.note)}</td></tr>`).join('')}</table>`;window.print();}
+function csv(){let r=[['No','Date','Register','Patient','Age','Contact','Prescriber','Facility','Drug','Qty','Balance','By','Note']].concat(RG().map(e=>[e.no,e.date,e.type,e.patient,e.age,e.contact,e.prescriber,e.facility,e.drug,e.qty,e.balance,e.by,e.note]));let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([r.map(x=>x.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'}));a.download='register.csv';a.click();}
+draw();
+</script></body></html>
