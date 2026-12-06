@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Billing - Medicare</title>
+<style>
+*{box-sizing:border-box;font-family:Segoe UI,Arial,sans-serif}
+body{margin:0;background:#f1f5f9;color:#1e293b}
+header{background:#0f766e;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+header a{color:#fff;text-decoration:none;background:rgba(255,255,255,.2);padding:6px 12px;border-radius:6px}
+.wrap{max-width:1100px;margin:16px auto;padding:0 14px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.card{background:#fff;border-radius:12px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+h2{margin:0 0 12px;font-size:18px}
+label{font-size:13px;font-weight:600;display:block;margin:10px 0 4px}
+input,select{width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px}
+button{border:0;border-radius:8px;padding:10px 14px;font-size:14px;cursor:pointer;font-weight:600}
+.btn-green{background:#0f766e;color:#fff}
+.btn-blue{background:#2563eb;color:#fff}
+.btn-dark{background:#1e293b;color:#fff}
+.btn-red{background:#dc2626;color:#fff}
+.btn-gray{background:#e2e8f0}
+.row{display:flex;gap:8px}
+.row button{flex:1}
+.patient-item{padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;cursor:pointer;display:flex;justify-content:space-between}
+.patient-item:hover,.patient-item.active{background:#ccfbf1;border-color:#0f766e}
+.item{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px}
+.item input{width:90px;padding:6px}
+.item b{font-size:13px}
+.small{font-size:12px;color:#64748b}
+.total{font-size:18px;font-weight:800;display:flex;justify-content:space-between;margin-top:10px}
+.bill{border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:8px;font-size:13px}
+#receipt{display:none}
+@media print{
+  body *{visibility:hidden}
+  #receipt,#receipt *{visibility:visible}
+  #receipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px;background:#fff}
+}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <b>💰 Billing - Medicare Hospital</b>
+  <a href="index.html">← Dashboard</a>
+</header>
+
+<div class="wrap">
+  <!-- LEFT -->
+  <div class="card">
+    <h2>Select Patient</h2>
+    <input id="search" placeholder="Search patient by name..." oninput="renderPatients()">
+    <div id="patientList" style="margin-top:10px;max-height:280px;overflow:auto"></div>
+
+    <label>Patient Name</label>
+    <input id="patientName" placeholder="Select patient above">
+
+    <label>Bill Date</label>
+    <input id="billDate" type="date">
+
+    <div class="row" style="margin-top:12px">
+      <button class="btn-blue" onclick="autoLoad()">⚡ Auto-Load</button>
+      <button class="btn-gray" onclick="clearAll()">Clear</button>
+    </div>
+
+    <label>Add Custom Item</label>
+    <div class="row">
+      <input id="customName" placeholder="e.g. Consultation">
+      <input id="customPrice" type="number" placeholder="Price">
+    </div>
+    <button class="btn-green" style="width:100%;margin-top:8px" onclick="addCustom()">+ Add Item</button>
+
+    <h2 style="margin-top:18px">Selected Items</h2>
+    <div id="items"></div>
+
+    <label>Discount (₦)</label>
+    <input id="discount" type="number" value="0" oninput="renderItems()">
+    <label>Amount Paid (₦)</label>
+    <input id="amountPaid" type="number" value="0" oninput="renderItems()">
+
+    <div class="total"><span>Subtotal:</span><span id="subtotal">₦0</span></div>
+    <div class="total"><span>Total:</span><span id="grandTotal">₦0</span></div>
+    <div class="total"><span>Balance:</span><span id="balance">₦0</span></div>
+
+    <div class="row" style="margin-top:12px">
+      <button class="btn-green" onclick="createInvoice()">Create Invoice</button>
+      <button class="btn-dark" onclick="printReceipt()">🧾 Receipt</button>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="card">
+    <h2>Saved Bills</h2>
+    <div id="savedBills"></div>
+  </div>
+</div>
+
+<!-- RECEIPT -->
+<div id="receipt"></div>
+
+<script>
+let selectedPatient = "", selectedLabel = "";
+let customItems = [];
+let currentBill = null;
+
+document.getElementById('billDate').valueAsDate = new Date();
+
+function getPatients(){
+  return JSON.parse(localStorage.getItem('medicare_patients') || '[]');
+}
+function getPrescriptions(){
+  return JSON.parse(localStorage.getItem('medicare_prescriptions') || '[]');
+}
+function getLabOrders(){
+  return JSON.parse(localStorage.getItem('medicare_lab_orders') || JSON.stringify(JSON.parse(localStorage.getItem('medicare_labs') || '[]')));
+}
+function getBills(){
+  return JSON.parse(localStorage.getItem('medicare_bills') || '[]');
+}
+function saveBills(b){
+  localStorage.setItem('medicare_bills', JSON.stringify(b));
+}
+
+function renderPatients(){
+  let q = (document.getElementById('search').value || '').toLowerCase();
+  let list = getPatients().filter(p => (p.name || '').toLowerCase().includes(q));
+  document.getElementById('patientList').innerHTML = list.length ? list.map(p => `
+    <div class="patient-item ${selectedPatient === p.name ? 'active' : ''}" onclick="selectPatient(${p.id})">
+      <span><b>${p.name}</b><br><span class="small">${p.phone || ''} • ${p.gender || ''}</span></span>
+      <span class="small">${p.id || ''}</span>
+    </div>
+  `).join('') : '<p class="small">No patients found. Add patient in Patients page.</p>';
+}
+
+function selectPatient(id){
+  let p = getPatients().find(x => x.id === id); if(!p) return;
+  selectedPatient = p.name; selectedLabel = p.name + ' - ' + p.phone;
+  document.getElementById('patientName').value = p.name;
+  renderPatients();
+}
+function getBilled(){ return JSON.parse(localStorage.getItem('medicare_billed') || '[]'); }
+function matches(label){
+  let l = (label || '').toLowerCase(), n = (document.getElementById('patientName').value || '').trim().toLowerCase();
+  if(selectedLabel && n === selectedPatient.toLowerCase()) return l === selectedLabel.toLowerCase();
+  return l.split(' - ')[0] === n;
+}
+function addPayment(id){
+  let bills = getBills(), b = bills.find(x => x.id === id); if(!b) return;
+  let amt = parseInt(prompt('Payment amount (Balance: ₦' + b.balance.toLocaleString() + ')')) || 0;
+  if(amt <= 0) return;
+  b.paid = (b.paid || 0) + amt; b.balance = Math.max(0, b.total - b.paid);
+  saveBills(bills); renderSaved();
+}
+
+function addCustom(){
+  let name = document.getElementById('customName').value.trim();
+  let price = parseInt(document.getElementById('customPrice').value) || 0;
+  if(!name) return alert('Enter item name');
+  customItems.push({name: name, price: price, _key: 'custom-' + Date.now()});
+  document.getElementById('customName').value = '';
+  document.getElementById('customPrice').value = '';
+  renderItems();
+}
+
+function removeItem(i){
+  customItems.splice(i, 1);
+  renderItems();
+}
+
+function renderItems(){
+  let html = '';
+  customItems.forEach((it, i) => {
+    html += `<div class="item">
+      <div><b>${it.name}</b><br><span class="small">Tap price to edit</span></div>
+      <div class="row" style="width:170px">
+        <input type="number" value="${it.price}" onchange="customItems[${i}].price = parseInt(this.value) || 0; renderItems()">
+        <button class="btn-red" style="padding:6px 10px" onclick="removeItem(${i})">x</button>
+      </div>
+    </div>`;
+  });
+  document.getElementById('items').innerHTML = html || '<p class="small">No items yet. Click Auto-Load or Add Item.</p>';
+
+  let sub = customItems.reduce((s, x) => s + (parseInt(x.price) || 0), 0);
+  let disc = parseInt(document.getElementById('discount').value) || 0;
+  let total = Math.max(0, sub - disc);
+  let paid = parseInt(document.getElementById('amountPaid').value) || 0;
+  document.getElementById('subtotal').innerText = '₦' + sub.toLocaleString();
+  document.getElementById('grandTotal').innerText = '₦' + total.toLocaleString();
+  document.getElementById('balance').innerText = '₦' + Math.max(0, total - paid).toLocaleString();
+  return {sub, total, paid};
+}
+
+// --- AUTO LOAD - THIS IS THE FIXED PART ---
+function autoLoad(){
+  let patientName = (document.getElementById('patientName').value || selectedPatient || '').trim();
+  if(!patientName) return alert('Select a patient first');
+  document.getElementById('patientName').value = patientName;
+  let added = 0;
+  let lower = patientName.toLowerCase();
+
+  // 1. PHARMACY / PRESCRIPTIONS - uses real price saved in pharmacy.html
+  let prescriptions = getPrescriptions();
+  prescriptions.forEach((r, ri) => {
+    let rPatient = (r.patient || '').toLowerCase();
+    if(!matches(r.patient || r.patientName || '')) return;
+    (r.drugs || []).forEach((d, di) => {
+      let key = 'rx-' + r.id + '-' + di; if(getBilled().includes(key)) return;
+      if(!customItems.find(x => x._key === key)){
+        let realPrice = parseInt(d.price) || parseInt(d.cost) || 0;
+        customItems.push({name: 'Pharmacy - ' + d.name + ' x' + (d.qty || 1), price: realPrice * (parseInt(d.qty) || 1), _key: key});
+        added++;
+      }
+    });
+  });
+
+  // 2. LAB ORDERS - uses price saved in lab page, if any
+  let labs = getLabOrders();
+  labs.forEach((r, ri) => {
+    let rPatient = (r.patient || r.patientName || '').toLowerCase();
+    if(!matches(r.patient || r.patientName || '')) return;
+    let tests = r.tests || r.test || r.labTests || [];
+    if(typeof tests === 'string') tests = [tests];
+    tests.forEach((t, ti) => {
+      let tName = typeof t === 'string' ? t : (t.name || t.test || '');
+      let tPrice = typeof t === 'object' ? (parseInt(t.price) || parseInt(t.cost) || 0) : (parseInt(r.price) || 0);
+      let key = 'lab-' + r.id + '-' + ti; if(getBilled().includes(key)) return;
+      if(tName && !customItems.find(x => x._key === key)){
+        customItems.push({name: 'Lab - ' + tName, price: tPrice, _key: key});
+        added++;
+      }
+    });
+    // If lab order itself has a total price and no individual tests
+    if((!tests.length) && r.price && !customItems.find(x => x._key === 'lab-' + ri)){
+      customItems.push({name: 'Lab - ' + (r.testName || 'Lab Test'), price: parseInt(r.price) || 0, _key: 'lab-' + ri});
+      added++;
+    }
+  });
+
+  renderItems();
+  if(added === 0) alert('No prescription or lab found for ' + patientName + '. You can add items manually.');
+  else alert(added + ' item(s) loaded for ' + patientName);
+}
+
+function clearAll(){
+  customItems = [];
+  document.getElementById('discount').value = 0;
+  document.getElementById('amountPaid').value = 0;
+  renderItems();
+}
+
+function createInvoice(){
+  let patientName = document.getElementById('patientName').value.trim();
+  if(!patientName) return alert('Select patient');
+  if(!customItems.length) return alert('No items to bill');
+  let totals = renderItems();
+  let bills = getBills();
+  let bill = {
+    id: Date.now(),
+    patient: patientName,
+    date: document.getElementById('billDate').value || new Date().toISOString().slice(0,10),
+    items: customItems.map(x => ({name: x.name, price: parseInt(x.price) || 0})),
+    subtotal: totals.sub,
+    discount: parseInt(document.getElementById('discount').value) || 0,
+    total: totals.total,
+    paid: totals.paid,
+    balance: Math.max(0, totals.total - totals.paid)
+  };
+  bills.unshift(bill);
+  saveBills(bills);
+  localStorage.setItem('medicare_billed', JSON.stringify([...getBilled(), ...customItems.map(x => x._key).filter(k => /^(rx|lab)-/.test(k))]));
+  currentBill = bill;
+  renderSaved();
+  alert('Invoice created for ' + patientName + ' - Total ₦' + totals.total.toLocaleString());
+}
+
+function renderSaved(){
+  let bills = getBills();
+  document.getElementById('savedBills').innerHTML = bills.length ? bills.map(b => `
+    <div class="bill">
+      <b>${b.patient}</b> • ${b.date}<br>
+      <span class="small">${b.items.map(i => i.name + ' - ₦' + (i.price||0).toLocaleString()).join('<br>')}</span><br>
+      <b>Total: ₦${(b.total||0).toLocaleString()} | Paid: ₦${(b.paid||0).toLocaleString()} | Balance: ₦${(b.balance||0).toLocaleString()}</b><br>
+      <div class="row" style="margin-top:6px">
+        <button class="btn-dark" onclick="showReceipt(${b.id})">🧾 Receipt</button>
+        ${b.balance > 0 ? `<button class="btn-green" onclick="addPayment(${b.id})">+ Payment</button>` : ""}
+        <button class="btn-red" onclick="deleteBill(${b.id})">Delete</button>
+      </div>
+    </div>
+  `).join('') : '<p class="small">No bills yet.</p>';
+}
+
+function deleteBill(id){
+  if(!confirm('Delete this bill?')) return;
+  saveBills(getBills().filter(b => b.id !== id));
+  renderSaved();
+}
+
+function showReceipt(id){
+  let b = getBills().find(x => x.id === id);
+  if(!b) return;
+  currentBill = b;
+  buildReceipt(b);
+  window.print();
+}
+
+function printReceipt(){
+  if(currentBill){
+    buildReceipt(currentBill);
+  } else {
+    let patientName = document.getElementById('patientName').value.trim();
+    if(!patientName || !customItems.length) return alert('Create an invoice first or add items');
+    let totals = renderItems();
+    buildReceipt({
+      patient: patientName,
+      date: document.getElementById('billDate').value || new Date().toISOString().slice(0,10),
+      items: customItems.map(x => ({name: x.name, price: parseInt(x.price) || 0})),
+      subtotal: totals.sub,
+      discount: parseInt(document.getElementById('discount').value) || 0,
+      total: totals.total,
+      paid: totals.paid,
+      balance: Math.max(0, totals.total - totals.paid)
+    });
+  }
+  window.print();
+}
+
+function buildReceipt(b){
+  document.getElementById('receipt').innerHTML = `
+    <div style="text-align:center">
+      <h2 style="margin:0">${(JSON.parse(localStorage.getItem('medicare_settings')||'{}').name||'MEDICARE HOSPITAL').toUpperCase()}</h2>
+      <p style="margin:4px 0;font-size:13px">Official Receipt / Invoice</p>
+      <hr>
+    </div>
+    <p><b>Patient:</b> ${b.patient}<br><b>Date:</b> ${b.date}</p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">
+      <tr><th style="text-align:left;border-bottom:1px solid #000">Item</th><th style="text-align:right;border-bottom:1px solid #000">Price (₦)</th></tr>
+      ${b.items.map(i => `<tr><td style="padding:6px 0;border-bottom:1px solid #ddd">${i.name}</td><td style="text-align:right;padding:6px 0;border-bottom:1px solid #ddd">${(i.price||0).toLocaleString()}</td></tr>`).join('')}
+    </table>
+    <p style="text-align:right"><b>Subtotal:</b> ₦${(b.subtotal||0).toLocaleString()}<br><b>Discount:</b> ₦${(b.discount||0).toLocaleString()}<br><b>Total:</b> ₦${(b.total||0).toLocaleString()}<br><b>Paid:</b> ₦${(b.paid||0).toLocaleString()}<br><b>Balance:</b> ₦${(b.balance||0).toLocaleString()}</p>
+    <p style="text-align:center;margin-top:20px">Thank you for choosing Medicare Hospital<br>___________________<br>Cashier Signature</p>
+  `;
+}
+
+renderPatients();
+renderItems();
+renderSaved();
+</script>
+</body>
+</html>

@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Hospital & Pharmacy</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+  body{display:flex;background:#f1f5f9;color:#1e293b}
+  .sidebar{width:240px;background:#0f172a;color:white;min-height:100vh;padding:20px;position:fixed}
+  .sidebar h2{font-size:24px;margin-bottom:5px}
+  .sidebar h2 span{color:#38bdf8}
+  .sidebar small{color:#94a3b8;display:block;margin-bottom:25px}
+  .sidebar a{display:block;color:#cbd5e1;text-decoration:none;padding:11px 10px;border-radius:8px;margin-bottom:4px;font-size:14px}
+  .sidebar a.active,.sidebar a:hover{background:#1e293b;color:white}
+  .main{margin-left:240px;flex:1;padding:25px;width:100%}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px}
+  .top input{padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;width:260px;outline:none}
+  .btn{background:#0284c7;color:white;border:none;padding:11px 18px;border-radius:8px;cursor:pointer;font-weight:bold}
+  .btn:hover{background:#0369a1}
+  .btn-green{background:#16a34a}
+  /* Mode Switcher */
+  .mode-switch{background:white;padding:6px;border-radius:30px;display:flex;gap:5px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .mode-switch button{border:none;padding:9px 18px;border-radius:20px;cursor:pointer;font-weight:bold;background:transparent}
+  .mode-switch button.active{background:#0f172a;color:white}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px}
+  .card{background:white;padding:18px;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card small{color:#64748b}
+  .card h3{font-size:25px;margin-top:6px}
+  .card p{font-size:13px;margin-top:4px}
+  .green{color:#16a34a}.orange{color:#ea580c}.blue{color:#0284c7}.purple{color:#7c3aed}.red{color:#dc2626}
+  .table-box{background:white;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08);overflow-x:auto;margin-bottom:20px}
+  table{width:100%;border-collapse:collapse;min-width:680px}
+  th,td{padding:12px;text-align:left;border-bottom:1px solid #e2e8f0;font-size:14px}
+  th{color:#64748b}
+  .badge{padding:5px 10px;border-radius:20px;font-size:12px;font-weight:bold}
+  .stable{background:#dcfce7;color:#166534}
+  .critical{background:#fee2e2;color:#991b1b}
+  .waiting{background:#fef9c3;color:#854d0e}
+  .low{background:#fee2e2;color:#991b1b}
+  .view{color:#0284c7;cursor:pointer;font-weight:bold;border:none;background:none}
+  .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);justify-content:center;align-items:center;z-index:10}
+  .modal-content{background:white;padding:25px;border-radius:12px;width:90%;max-width:420px}
+  .modal-content input,.modal-content select{width:100%;padding:10px;margin:8px 0;border:1px solid #cbd5e1;border-radius:8px}
+  .close{float:right;cursor:pointer;font-size:20px}
+  @media(max-width:850px){.sidebar{display:none}.main{margin-left:0}.cards{grid-template-columns:repeat(2,1fr)}.top input{width:100%}}
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <h2>Medicare <span>EMR</span></h2>
+  <p style="font-size:12px;color:#94a3b8;margin-top:5px" id="userInfo">Loading...</p>
+
+  <a href="index.html" class="active">🏠 Dashboard</a>
+  <a href="patients.html">👥 Patients</a>
+  <a href="appointments.html">📅 Appointments</a>
+  <a href="staff.html">👨‍⚕️ Doctors & Staff</a>
+  <a href="pharmacy.html">💊 Pharmacy</a>
+  <a href="lab.html">🧪 Laboratory</a>
+  <a href="billings.html">💰 Billing</a>
+  <a href="reports.html">📊 Reports</a>
+  <a href="settings.html">⚙️ Settings</a>
+  <a href="login.html" onclick="logout()">🚪 Logout</a>
+</div>
+
+<div class="main">
+  <div class="top">
+    <div>
+      <h1 id="welcomeText">Good Morning, Dr. Ada 👋</h1>
+      <p style="color:#64748b" id="subText">Medicare Hospital • Abuja</p>
+    </div>
+    <div class="mode-switch">
+      <button id="btnHospital" class="active" onclick="switchMode('hospital')">🏥 Hospital</button>
+      <button id="btnPharmacy" onclick="switchMode('pharmacy')">💊 Pharmacy</button>
+    </div>
+  </div>
+
+  <div class="top">
+    <input type="text" id="searchInput" placeholder="Search patient / drug..." onkeyup="searchTable()">
+    <div style="display:flex;gap:10px">
+      <button class="btn" onclick="location.href='patients.html'">+ Add Patient</button>
+      <button class="btn btn-green" onclick="location.href='pharmacy.html'">+ Dispense Drug</button>
+    </div>
+  </div>
+
+  <!-- HOSPITAL CARDS -->
+  <div class="cards" id="hospitalCards">
+    <div class="card"><small>Total Patients</small><h3 id="totalPatients">4</h3><p class="blue">↑ 12% this month</p></div>
+    <div class="card"><small>Today's Appointments</small><h3>18</h3><p class="green">5 completed</p></div>
+    <div class="card"><small>Patients on Admission</small><h3>6</h3><p class="orange">2 critical</p></div>
+    <div class="card"><small>Pending Lab Results</small><h3>7</h3><p class="purple">3 urgent</p></div>
+  </div>
+
+  <!-- PHARMACY CARDS -->
+  <div class="cards" id="pharmacyCards" style="display:none">
+    <div class="card"><small>Total Drugs in Stock</small><h3>1,240</h3><p class="blue">42 categories</p></div>
+    <div class="card"><small>Prescriptions Today</small><h3>32</h3><p class="green">28 dispensed</p></div>
+    <div class="card"><small>Low Stock Alert</small><h3>8</h3><p class="red">Reorder now</p></div>
+    <div class="card"><small>Expiring Soon</small><h3>5</h3><p class="orange">Within 30 days</p></div>
+  </div>
+
+  <!-- HOSPITAL TABLE -->
+  <div class="table-box" id="hospitalTable">
+    <h3>Recent Patients - Hospital</h3>
+    <table>
+      <thead><tr><th>Patient</th><th>Age / Gender</th><th>Condition</th><th>Registered</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody id="patientTable">
+        <tr><td><b>John Okafor</b><br><small>ID: MC-PT-001</small></td><td>34 / Male</td><td>Malaria</td><td>27 Nov 2026</td><td><span class="badge stable">Stable</span></td><td><button class="view" onclick="viewPatient('John Okafor')">View</button></td></tr>
+        <tr><td><b>Maryam Musa</b><br><small>ID: MC-PT-002</small></td><td>28 / Female</td><td>Hypertension</td><td>26 Nov 2026</td><td><span class="badge critical">Critical</span></td><td><button class="view" onclick="viewPatient('Maryam Musa')">View</button></td></tr>
+        <tr><td><b>Chinedu Eze</b><br><small>ID: MC-PT-003</small></td><td>45 / Male</td><td>Diabetes</td><td>25 Nov 2026</td><td><span class="badge waiting">Waiting</span></td><td><button class="view" onclick="viewPatient('Chinedu Eze')">View</button></td></tr>
+        <tr><td><b>Fatima Ali</b><br><small>ID: MC-PT-004</small></td><td>31 / Female</td><td>Typhoid</td><td>24 Nov 2026</td><td><span class="badge stable">Stable</span></td><td><button class="view" onclick="viewPatient('Fatima Ali')">View</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PHARMACY TABLE -->
+  <div class="table-box" id="pharmacyTable" style="display:none">
+    <h3>Drug Inventory - Medicare Pharmacy</h3>
+    <table>
+      <thead><tr><th>Drug Name</th><th>Category</th><th>Stock</th><th>Expiry</th><th>Price</th><th>Status</th></tr></thead>
+      <tbody id="drugTable">
+        <tr><td><b>Paracetamol 500mg</b><br><small>MC-DR-001</small></td><td>Analgesic</td><td>450</td><td>Dec 2027</td><td>₦500</td><td><span class="badge stable">In Stock</span></td></tr>
+        <tr><td><b>Amoxicillin 500mg</b><br><small>MC-DR-002</small></td><td>Antibiotic</td><td>12</td><td>Mar 2027</td><td>₦2,500</td><td><span class="badge low">Low Stock</span></td></tr>
+        <tr><td><b>Artemether / Lumefantrine</b><br><small>MC-DR-003</small></td><td>Antimalarial</td><td>180</td><td>Jan 2027</td><td>₦3,800</td><td><span class="badge stable">In Stock</span></td></tr>
+        <tr><td><b>Omeprazole 20mg</b><br><small>MC-DR-004</small></td><td>Antacid</td><td>85</td><td>Jun 2027</td><td>₦1,200</td><td><span class="badge waiting">Expiring Soon</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="modal" id="patientModal">
+  <div class="modal-content">
+    <span class="close" onclick="closeModal()">&times;</span>
+    <h3>Add New Patient - Medicare</h3>
+    <input type="text" id="pName" placeholder="Full Name">
+    <input type="number" id="pAge" placeholder="Age">
+    <select id="pGender"><option>Male</option><option>Female</option></select>
+    <input type="text" id="pCondition" placeholder="Condition e.g Malaria">
+    <button class="btn" style="width:100%" onclick="addPatient()">Save Patient</button>
+  </div>
+</div>
+
+<script>
+let count=4;
+let currentMode='hospital';
+function switchMode(mode){
+  currentMode=mode;
+  document.getElementById('btnHospital').classList.toggle('active', mode==='hospital');
+  document.getElementById('btnPharmacy').classList.toggle('active', mode==='pharmacy');
+  document.getElementById('hospitalCards').style.display = mode==='hospital' ? 'grid':'none';
+  document.getElementById('pharmacyCards').style.display = mode==='pharmacy' ? 'grid':'none';
+  document.getElementById('hospitalTable').style.display = mode==='hospital' ? 'block':'none';
+  document.getElementById('pharmacyTable').style.display = mode==='pharmacy' ? 'block':'none';
+  document.getElementById('welcomeText').innerText = mode==='hospital' ? 'Good Morning, Dr. Ada 👋' : 'Good Morning, Pharm. Ada 👋';
+  document.getElementById('subText').innerText = mode==='hospital' ? 'Medicare Hospital • Abuja' : 'Medicare Community Pharmacy • Abuja';
+  document.getElementById('searchInput').placeholder = mode==='hospital' ? 'Search patient...' : 'Search drug...';
+}
+function openModal(){document.getElementById('patientModal').style.display='flex'}
+function closeModal(){document.getElementById('patientModal').style.display='none'}
+function addPatient(){
+  let name=document.getElementById('pName').value;
+  let age=document.getElementById('pAge').value;
+  let gender=document.getElementById('pGender').value;
+  let cond=document.getElementById('pCondition').value;
+  if(!name||!age||!cond){alert('Fill all fields');return}
+  count++;
+  document.getElementById('totalPatients').innerText=count;
+  let id='MC-PT-00'+count;
+  let row=`<tr><td><b>${name}</b><br><small>ID: ${id}</small></td><td>${age} / ${gender}</td><td>${cond}</td><td>27 Nov 2026</td><td><span class="badge waiting">Waiting</span></td><td><button class="view" onclick="viewPatient('${name}')">View</button></td></tr>`;
+  document.getElementById('patientTable').insertAdjacentHTML('afterbegin',row);
+  closeModal();
+}
+function searchTable(){
+  let val=document.getElementById('searchInput').value.toLowerCase();
+  let tableId = currentMode==='hospital' ? 'patientTable' : 'drugTable';
+  document.querySelectorAll('#'+tableId+' tr').forEach(r=>{
+    r.style.display = r.innerText.toLowerCase().includes(val) ? '' : 'none';
+  });
+}
+function viewPatient(name){alert('Opening Medicare record for: '+name)}
+</script>
+<script>
+// Show logged in user
+let userName = localStorage.getItem('medicare_user') || 'Dr. Ada';
+let userRole = localStorage.getItem('medicare_role') || 'Doctor';
+
+// Find the header name and change am
+let headerName = document.querySelector('header h1, .header h1, h1');
+let allText = document.body.innerHTML;
+
+// Simple: Show welcome alert once + change title
+document.title = 'Medicare EMR - Welcome ' + userName;
+
+// Try to update the "Good Morning, Dr. Ada" text if e dey
+let walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+while(walker.nextNode()){
+  let node = walker.currentNode;
+  if(node.textContent.includes('Dr. Ada')){
+    node.textContent = node.textContent.replace('Dr. Ada', userName);
+  }
+  if(node.textContent.includes('Good Morning')){
+    node.textContent = 'Good Morning, ' + userName + ' (' + userRole + ')';
+  }
+}
+</script>
+<button onclick="logout()"
+style="position:fixed;top: 15px;right: 15px;background: #dc2626;color: white;border:none;
+padding: 10px 16px; border-radius: 20px; font-weight: bold;cursor: pointer; z-index:9999;box-shadow:0 2px 10px
+rgba(0,0,0,.2)">logout</button>
+<script>
+  function logout(){
+    localStorage.removeItem('medicare_user');
+    localStorage.removeItem('medicare_role');
+    localStorage.removeItem('medicare_mode');
+    window.location.href= 'login.html'
+  }
+</script>
+<script>
+function loadReal(){
+ const g=k=>JSON.parse(localStorage.getItem(k)||'[]'), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const P=g('medicare_patients'),A=g('medicare_appts'),L=g('medicare_labs'),R=g('medicare_prescriptions'),S=g('medicare_drugs');
+ const today=new Date().toISOString().slice(0,10), ta=A.filter(a=>a.date===today);
+ const day=r=>new Date(r.id).toISOString().slice(0,10)===today;
+ const card=(l,v,n,c)=>`<div class="card"><small>${l}</small><h3>${v}</h3><p class="${c}">${n}</p></div>`;
+ document.getElementById('hospitalCards').innerHTML=card('Total Patients',P.length,'registered','blue')+card("Today's Appointments",ta.length,ta.filter(a=>a.status==='Done').length+' completed','green')+card('Pending Prescriptions',R.filter(r=>r.status==='Pending').length,'awaiting pharmacy','orange')+card('Pending Lab Tests',L.reduce((n,l)=>n+l.tests.filter(t=>t.status==='Pending').length,0),'awaiting results','purple');
+ document.getElementById('pharmacyCards').innerHTML=card('Drugs in Stock',S.length,'stock items','blue')+card('Prescriptions Today',R.filter(day).length,R.filter(r=>day(r)&&r.status==='Dispensed').length+' dispensed','green')+card('Low Stock (10 or less)',S.filter(d=>d.qty<=10).length,'reorder','red')+card('Pending Prescriptions',R.filter(r=>r.status==='Pending').length,'to dispense','orange');
+ const waiting=new Set(ta.filter(a=>a.status==='Waiting').map(a=>a.patient));
+ document.getElementById('patientTable').innerHTML=P.slice(-10).reverse().map(p=>`<tr><td><b>${esc(p.name)}</b><br><small>${esc(p.phone)}</small></td><td>${esc(p.age)} / ${esc(p.gender)}</td><td>${esc(p.cond)}</td><td>${new Date(p.id).toLocaleDateString()}</td><td><span class="badge ${waiting.has(p.name+' - '+p.phone)?'waiting':'stable'}">${waiting.has(p.name+' - '+p.phone)?'Waiting':'Registered'}</span></td><td><a class="view" href="patients.html">View</a></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#94a3b8">No patients yet</td></tr>';
+ document.getElementById('drugTable').innerHTML=S.map(d=>`<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.cat)}</td><td>${d.qty}</td><td>-</td><td>₦${(d.price||0).toLocaleString()}</td><td><span class="badge ${d.qty<=10?'low':'stable'}">${d.qty<=10?'Low Stock':'In Stock'}</span></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#94a3b8">No stock yet - add in Pharmacy</td></tr>';
+}
+loadReal();
+</script>
+</body>
+</html>

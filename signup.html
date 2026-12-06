@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Sign Up</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+  body{background:#0f172a;min-height:100vh;display:flex;justify-content:center;align-items:center;padding:20px}
+  .box{background:white;width:100%;max-width:440px;border-radius:16px;padding:30px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  .logo{text-align:center;margin-bottom:10px}
+  .logo h1{font-size:30px;color:#0f172a}
+  .logo h1 span{color:#0284c7}
+  .logo p{color:#64748b;font-size:13px;margin-top:5px}
+  label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:13px}
+  input,select{width:100%;padding:12px;margin-top:6px;border:1px solid #cbd5e1;border-radius:10px;outline:none;font-size:14px}
+  .roles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .role{border:2px solid #e2e8f0;border-radius:10px;padding:11px;text-align:center;cursor:pointer;font-size:13px}
+  .role.active{border-color:#0284c7;background:#e0f2fe}
+  .role b{display:block}
+  .btn{width:100%;background:#16a34a;color:white;border:none;padding:13px;border-radius:10px;font-weight:bold;font-size:15px;cursor:pointer;margin-top:20px}
+  .btn:hover{background:#15803d}
+  .link{text-align:center;margin-top:15px;font-size:13px;color:#64748b}
+  .link a{color:#0284c7;font-weight:bold;text-decoration:none}
+  .error{color:#dc2626;font-size:13px;text-align:center;margin-top:10px;display:none}
+  .success{color:#16a34a;font-size:13px;text-align:center;margin-top:10px;display:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="logo"><h1>Medicare <span>EMR</span></h1><p>Create your staff account</p></div>
+
+  <label>Full Name</label>
+  <input type="text" id="fullname" placeholder="e.g Chidinma Okafor">
+
+  <label>Email / Username</label>
+  <input type="text" id="email" placeholder="e.g chidinma@medicare.ng">
+
+  <label>Choose Your Role</label>
+  <div class="roles">
+    <div class="role active" onclick="selectRole(this,'Doctor')">👨‍⚕️<b>Doctor</b></div>
+    <div class="role" onclick="selectRole(this,'Pharmacist')">💊<b>Pharmacist</b></div>
+    <div class="role" onclick="selectRole(this,'Nurse')">👩‍⚕️<b>Nurse</b></div>
+    <div class="role" onclick="selectRole(this,'Admin')">⚙️<b>Admin</b></div>
+  </div>
+
+  <label>Password</label>
+  <input type="password" id="password" placeholder="Create password">
+
+  <label>Confirm Password</label>
+  <input type="password" id="confirm" placeholder="Type password again">
+
+  <p class="error" id="errorMsg"></p>
+  <p class="success" id="successMsg">Account created! Redirecting to Login...</p>
+
+  <button class="btn" onclick="signup()">Create Account →</button>
+  <p class="link">Already get account? <a href="login.html">Login here</a></p>
+</div>
+
+<script>
+let selectedRole='Doctor';
+function selectRole(el,role){
+  selectedRole=role;
+  document.querySelectorAll('.role').forEach(r=>r.classList.remove('active'));
+  el.classList.add('active');
+}
+function signup(){
+  let name=document.getElementById('fullname').value.trim();
+  let email=document.getElementById('email').value.trim();
+  let pass=document.getElementById('password').value;
+  let confirm=document.getElementById('confirm').value;
+  let err=document.getElementById('errorMsg');
+  err.style.display='none';
+
+  if(!name || !email || !pass){ err.innerText='Please fill all fields'; err.style.display='block'; return; }
+  if(pass.length < 8){ err.innerText='Password must be at least 8 characters'; err.style.display='block'; return; }
+  if(pass !== confirm){ err.innerText='Passwords no match'; err.style.display='block'; return; }
+
+  // Save users for login
+  let users = JSON.parse(localStorage.getItem('medicare_users') || '[]');
+  if(selectedRole==='Admin' && users.length>0){ err.innerText='Admin accounts can only be created by an existing Admin (Settings → Users).'; err.style.display='block'; return; }
+  // Check if email don exist
+  if(users.find(u=>u.email===email)){ err.innerText='This email don already register, go login'; err.style.display='block'; return; }
+
+  users.push({name:name, email:email, password:pass, role:selectedRole});
+  localStorage.setItem('medicare_users', JSON.stringify(users));
+
+  document.getElementById('successMsg').style.display='block';
+  setTimeout(()=>{ window.location.href='login.html'; }, 1500);
+}
+</script>
+</body>
+</html>

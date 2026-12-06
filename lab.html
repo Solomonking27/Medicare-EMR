@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Laboratory</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#0f172a;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:22px} .sidebar h2 span{color:#38bdf8}
+.sidebar a{display:block;color:#cbd5e1;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#1e293b;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:11px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.btn{width:100%;background:#7c3aed;color:white;border:none;padding:13px;border-radius:8px;font-weight:bold;margin-top:18px;cursor:pointer}
+.test-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px}
+.test-item{display:flex;gap:8px;align-items:center;background:#f8fafc;border:1px solid #e2e8f0;padding:10px;border-radius:8px;cursor:pointer;font-size:13px}
+.test-item input{width:auto;margin:0} .test-item.checked{background:#ede9fe;border-color:#7c3aed}
+table{width:100%;border-collapse:collapse;margin-top:15px;font-size:14px}
+th,td{padding:11px;text-align:left;border-bottom:1px solid #e2e8f0} th{background:#f8fafc}
+.badge{padding:4px 10px;border-radius:20px;font-size:12px;font-weight:bold}
+.pending{background:#fef9c3;color:#854d0e} .done{background:#dcfce7;color:#166534}
+@media(max-width:700px){.sidebar{display:none}.main{margin-left:0}.test-grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<h2>Medicare <span>EMR</span></h2><p style="font-size:12px;color:#94a3b8" id="userInfo">Loading...</p>
+<a href="index.html">🏠 Dashboard</a><a href="patients.html">👥 Patients</a><a href="appointments.html">📅 Appointments</a><a href="staff.html">👨‍⚕️ Doctors & Staff</a><a href="pharmacy.html">💊 Pharmacy</a><a href="lab.html" class="active">🧪 Laboratory</a><a href="billings.html">💰 Billing</a><a href="reports.html">📊 Reports</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a>
+</div>
+<div class="main">
+<h1>🧪 Laboratory</h1><p style="color:#64748b;font-size:13px">Tick many tests at once → Request once → Enter results one by one</p>
+
+<div class="card">
+<h3>➕ Request Lab Tests (Multi-Select)</h3>
+<label>Select Patient</label><select id="lPatient"></select>
+<label>✅ Tick All Tests Patient Needs:</label>
+<div class="test-grid" id="testGrid"></div>
+<label>Doctor's Note</label><input id="lNote" placeholder="e.g Patient has fever + headache for 3 days">
+<div style="background:#f8fafc;padding:15px;border-radius:10px;margin-top:15px;display:flex;justify-content:space-between;align-items:center"><span><b id="selCount">0 tests selected</b></span><span style="font-size:20px;font-weight:bold;color:#7c3aed">Total: ₦<span id="selTotal">0</span></span></div>
+<button class="btn" onclick="addLab()">Request All Selected Tests →</button>
+</div>
+
+<div class="card">
+<h3>📋 Lab Requests - Grouped by Patient & Date</h3>
+<table><thead><tr><th>Patient</th><th>Tests (All in one request)</th><th>Total Price</th><th>Results</th><th>Status</th><th>Action</th></tr></thead><tbody id="labTable"></tbody></table>
+</div>
+</div>
+
+<script>
+let TESTS=[
+["Malaria Parasite (MP)",2500],["Widal (Typhoid)",5000],["Full Blood Count (FBC)",6000],["Blood Sugar (FBS/RBS)",3000],["Urinalysis",3000],["Pregnancy Test",2000],["HIV Test",4000],["Hepatitis B",5000],["Genotype",8000],["Blood Group",2500],["Liver Function",12000],["Kidney Function",12000],["Cholesterol",8000],["COVID Test",10000],["Sputum (TB)",7000],["Stool Test",3500],["X-Ray Chest",15000],["Ultrasound Scan",20000],["Stool Culture",8000],["Urine Culture",8000],["Blood Culture",15000],["ECG",10000],["Eye Test",5000]
+];
+let patients=JSON.parse(localStorage.getItem('medicare_patients')||'[]');
+let labs=JSON.parse(localStorage.getItem('medicare_labs')||'[]');
+let selected={};
+function renderTests(){
+  document.getElementById('testGrid').innerHTML=TESTS.map((t,i)=>`<label class="test-item ${selected[i]?'checked':''}"><input type="checkbox" ${selected[i]?'checked':''} onchange="toggleTest(${i},this)"> ${t[0]}<br><b>₦${t[1].toLocaleString()}</b></label>`).join('');
+  let count=Object.values(selected).filter(Boolean).length;
+  let total=TESTS.reduce((s,t,i)=>s+(selected[i]?t[1]:0),0);
+  document.getElementById('selCount').innerText=count+' tests selected';
+  document.getElementById('selTotal').innerText=total.toLocaleString();
+}
+function toggleTest(i,el){ selected[i]=el.checked; renderTests(); }
+function save(){ localStorage.setItem('medicare_labs', JSON.stringify(labs)); render(); }
+function addLab(){
+  let patient=document.getElementById('lPatient').value;
+  let picked=TESTS.filter((t,i)=>selected[i]);
+  if(!patient){ alert('Select patient'); return; }
+  if(!picked.length){ alert('Tick at least 1 test'); return; }
+  // ONE GROUP = ONE REQUEST, with many tests inside
+  let group={id:Date.now(), patient, note:document.getElementById('lNote').value||'', time:new Date().toLocaleString(), tests:picked.map(t=>({name:t[0], price:t[1], result:'', status:'Pending'}))};
+  labs.unshift(group); selected={}; document.getElementById('lNote').value=''; renderTests(); save();
+  alert('✅ '+picked.length+' tests requested for '+patient+'\nTotal: ₦'+picked.reduce((s,t)=>s+t[1],0).toLocaleString());
+}
+function enterResult(groupId, testIdx){
+  let r=prompt('Enter Result for '+labs.find(g=>g.id===groupId).tests[testIdx].name+'\n\ne.g POSITIVE / NEGATIVE / Normal / 12.5');
+  if(!r) return;
+  let g=labs.find(x=>x.id===groupId); g.tests[testIdx].result=r; g.tests[testIdx].status='Completed'; save();
+}
+function deleteGroup(id){ if(confirm('Delete this whole lab request?')){ labs=labs.filter(g=>g.id!==id); save(); } }
+function render(){
+  document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+  document.getElementById('lPatient').innerHTML=patients.length?patients.map(p=>`<option>${p.name} - ${p.phone}</option>`).join(''):'<option>No patient</option>';
+  document.getElementById('labTable').innerHTML=labs.map(g=>{
+    let total=g.tests.reduce((s,t)=>s+t.price,0);
+    let doneCount=g.tests.filter(t=>t.status==='Completed').length;
+    let allDone=doneCount===g.tests.length;
+    return `<tr><td><b>${g.patient}</b><br><span style="font-size:12px">${g.time}</span><br><span style="font-size:12px;color:#64748b">${g.note}</span></td>
+    <td>${g.tests.map((t,idx)=>`<div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px dashed #e2e8f0"><b>${t.name}</b> - ₦${t.price.toLocaleString()}<br>Result: <b style="color:#16a34a">${t.result||'Pending...'}</b> ${t.status==='Pending'?`<button onclick="enterResult(${g.id},${idx})" style="background:#7c3aed;color:white;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;margin-left:6px;font-size:12px">Enter Result</button>`:''}</div>`).join('')}</td>
+    <td><b>₦${total.toLocaleString()}</b></td><td>${doneCount}/${g.tests.length} done</td><td><span class="badge ${allDone?'done':'pending'}">${allDone?'Completed':'Pending'}</span></td>
+    <td><button onclick="deleteGroup(${g.id})" style="color:#dc2626;border:none;background:none;cursor:pointer">Delete</button></td></tr>`;
+  }).join('') || '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px">No lab request yet - Tick tests above</td></tr>';
+}
+function logout(){ localStorage.removeItem('medicare_user'); window.location.href='login.html'; }
+renderTests(); render();
+</script>
+</body>
+</html>

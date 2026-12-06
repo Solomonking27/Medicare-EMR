@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Login</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+  body{background:#0f172a;min-height:100vh;display:flex;justify-content:center;align-items:center;padding:20px}
+  .box{background:white;width:100%;max-width:420px;border-radius:16px;padding:30px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+  .logo{text-align:center;margin-bottom:20px}
+  .logo h1{font-size:32px;color:#0f172a}
+  .logo h1 span{color:#0284c7}
+  .logo p{color:#64748b;font-size:13px;margin-top:5px}
+  label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:15px}
+  input,select{width:100%;padding:12px;margin-top:6px;border:1px solid #cbd5e1;border-radius:10px;outline:none;font-size:14px}
+  input:focus,select:focus{border-color:#0284c7}
+  .roles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .role{border:2px solid #e2e8f0;border-radius:10px;padding:12px;text-align:center;cursor:pointer;font-size:13px}
+  .role.active{border-color:#0284c7;background:#e0f2fe}
+  .role b{display:block;font-size:14px}
+  .btn{width:100%;background:#0284c7;color:white;border:none;padding:13px;border-radius:10px;font-weight:bold;font-size:15px;cursor:pointer;margin-top:22px}
+  .btn:hover{background:#0369a1}
+  .demo{background:#f1f5f9;padding:12px;border-radius:10px;margin-top:18px;font-size:12px;color:#475569;line-height:1.6;text-align:center}
+  .demo b{color:#0f172a}
+  .error{color:#dc2626;font-size:13px;text-align:center;margin-top:10px;display:none}
+</style>
+</head>
+<body>
+
+<div class="box">
+  <div class="logo">
+    <h1>Medicare <span>EMR</span></h1>
+    <p>Hospital • Community Pharmacy • Abuja</p>
+  </div>
+
+  <label>Choose Your Role</label>
+  <div class="roles">
+    <div class="role active" onclick="selectRole(this,'Doctor')">👨‍⚕️<b>Doctor</b>Hospital</div>
+    <div class="role" onclick="selectRole(this,'Pharmacist')">💊<b>Pharmacist</b>Pharmacy</div>
+    <div class="role" onclick="selectRole(this,'Nurse')">👩‍⚕️<b>Nurse</b>Hospital</div>
+    <div class="role" onclick="selectRole(this,'Admin')">⚙️<b>Admin</b>All Access</div>
+  </div>
+
+  <label>Username / Email</label>
+  <input type="text" id="username" placeholder="e.g ada@medicare.ng">
+
+  <label>Password</label>
+  <input type="password" id="password" placeholder="Enter password">
+
+  <p class="error" id="errorMsg">Wrong username or password</p>
+
+  <button class="btn" onclick="login()">Login to Medicare →</button>
+  <p style="text-align:center;margin-top:15px;font-size: 13px;color: #64748b;">No account yet? 
+    <a href="signup.html" style="color: #0284c7; font-weight: bold;">Sign up here</a></p>
+
+  </p>
+
+
+  <div class="demo">
+    <b>Demo Login (for testing):</b><br>
+    Username: <b>ada@medicare.ng</b> | Password: <b>123456</b><br>
+    Works only until the first account is created
+  </div>
+</div>
+
+<script>
+let selectedRole = 'Doctor';
+function selectRole(el, role){
+  selectedRole = role;
+  document.querySelectorAll('.role').forEach(r=>r.classList.remove('active'));
+  el.classList.add('active');
+}
+function login(){
+  let user = document.getElementById('username').value.trim();
+  let pass = document.getElementById('password').value.trim();
+  let err = document.getElementById('errorMsg');
+
+  if(user==='' || pass===''){
+    err.style.display='block';
+    err.innerText='Please fill username and password';
+    return;
+  }
+
+  // 1. Demo account works only until the first real account exists
+  let users0 = JSON.parse(localStorage.getItem('medicare_users') || '[]');
+  if(users0.length===0 && user==='ada@medicare.ng' && pass==='123456'){
+    localStorage.setItem('medicare_user', 'Ada');
+    localStorage.setItem('medicare_role', selectedRole);
+    localStorage.setItem('medicare_mode', selectedRole==='Pharmacist' ? 'pharmacy' : 'hospital');
+    window.location.href='index.html';
+    return;
+  }
+
+  // 2. Check Sign Up users
+  let users = JSON.parse(localStorage.getItem('medicare_users') || '[]');
+  let found = users.find(u=>u.email===user && u.password===pass);
+
+  if(found){
+    localStorage.setItem('medicare_user', found.name);
+    localStorage.setItem('medicare_role', found.role);
+    localStorage.setItem('medicare_mode', found.role==='Pharmacist' ? 'pharmacy' : 'hospital');
+    window.location.href='index.html';
+  } else {
+    err.style.display='block';
+    err.innerText='Wrong email or password. Sign Up first if you never register.';
+  }
+}
+</script>
+</body>
+</html>

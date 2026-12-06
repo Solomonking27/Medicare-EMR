@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Patients</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#0f172a;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:22px} .sidebar h2 span{color:#38bdf8}
+.sidebar a{display:block;color:#cbd5e1;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#1e293b;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select,textarea{width:100%;padding:11px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.btn{width:100%;background:#0284c7;color:white;border:none;padding:13px;border-radius:8px;font-weight:bold;margin-top:18px;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:15px;font-size:14px}
+th,td{padding:11px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.avatar{width:50px;height:50px;border-radius:50%;object-fit:cover;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-size:20px}
+.preview{width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid #0284c7;display:none;margin-top:10px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:999;padding:15px}
+.modal-box{background:white;border-radius:16px;padding:25px;max-width:520px;width:100%;max-height:90vh;overflow:auto;text-align:center}
+.vital-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:15px}
+.vital{background:#f8fafc;border-radius:10px;padding:12px}
+.vital b{display:block;font-size:18px;color:#0f172a} .vital span{font-size:11px;color:#64748b}
+@media(max-width:700px){.sidebar{display:none}.main{margin-left:0}.row,.row3{grid-template-columns:1fr}}
+@media print{body *{visibility:hidden}#modal,#modal *{visibility:visible}#modal{position:absolute;inset:0;background:#fff}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<div class="sidebar">
+<h2>Medicare <span>EMR</span></h2>
+<p style="font-size:12px;color:#94a3b8" id="userInfo">Loading...</p>
+<a href="index.html">🏠 Dashboard</a>
+<a href="patients.html" class="active">👥 Patients</a>
+<a href="appointments.html">📅 Appointments</a>
+<a href="staff.html">👨‍⚕️ Doctors & Staff</a>
+<a href="pharmacy.html">💊 Pharmacy</a>
+<a href="lab.html">🧪 Laboratory</a>
+<a href="billings.html">💰 Billing</a>
+<a href="reports.html">📊 Reports</a>
+<a href="settings.html">⚙️ Settings</a>
+<a href="login.html" onclick="logout()">🚪 Logout</a>
+</div>
+
+<div class="main">
+<h1>👥 Patients</h1><p style="color:#64748b;font-size:13px">Full Patient File - Photo, Vitals & QR Code</p>
+
+<div class="card">
+<h3>➕ Register New Patient</h3>
+<label>📸 Patient Picture</label>
+<input type="file" id="pPic" accept="image/*" onchange="previewPic(this)">
+<img id="picPreview" class="preview">
+
+<div class="row">
+<div><label>Full Name *</label><input id="pName" placeholder="Musa Ibrahim"></div>
+<div><label>Phone *</label><input id="pPhone" placeholder="0803..."></div>
+</div>
+<div class="row">
+<div><label>Age</label><input id="pAge" type="number" placeholder="32"></div>
+<div><label>Gender</label><select id="pGender"><option>Male</option><option>Female</option></select></div>
+</div>
+<div class="row">
+<div><label>Blood Group</label><select id="pBlood"><option>O+</option><option>O-</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option></select></div>
+<div><label>Genotype</label><select id="pGeno"><option>AA</option><option>AS</option><option>SS</option><option>AC</option><option>SC</option></select></div>
+</div>
+
+<h4 style="margin-top:20px;color:#0284c7">❤️ Vitals - Very Important</h4>
+<div class="row3">
+<div><label>Blood Pressure</label><input id="vBP" placeholder="120/80"></div>
+<div><label>Temperature °C</label><input id="vTemp" placeholder="36.5"></div>
+<div><label>Pulse / Heart Rate</label><input id="vPulse" placeholder="72 bpm"></div>
+</div>
+<div class="row3">
+<div><label>Weight (kg)</label><input id="vWeight" placeholder="70"></div>
+<div><label>Height (cm)</label><input id="vHeight" placeholder="175"></div>
+<div><label>Oxygen SpO2 %</label><input id="vOxy" placeholder="98%"></div>
+</div>
+
+<h4 style="margin-top:20px;color:#dc2626">⚠️ Other Important Stuff</h4>
+<div class="row">
+<div><label>Allergies</label><input id="pAllergy" placeholder="e.g Penicillin, Groundnut, None"></div>
+<div><label>Condition / Complaint</label><input id="pCondition" placeholder="Malaria, Headache"></div>
+</div>
+<div class="row">
+<div><label>Emergency Contact / Next of Kin</label><input id="pNextKin" placeholder="Name + Phone"></div>
+<div><label>Address</label><input id="pAddress" placeholder="Lagos, Nigeria"></div>
+</div>
+<label>Doctor's Note / Medical History</label>
+<textarea id="pNote" rows="2" placeholder="e.g Diabetic, Asthma, previous surgery..."></textarea>
+
+<button class="btn" onclick="addPatient()">Register Patient →</button>
+<p id="msg" style="text-align:center;margin-top:10px;font-size:13px"></p>
+</div>
+
+<div class="card">
+<h3>🔍 Search Patient</h3>
+<input id="search" placeholder="Search by name, phone..." style="margin-top:10px" onkeyup="render()">
+<table><thead><tr><th>Photo</th><th>Name</th><th>Age / Gender</th><th>Vitals</th><th>Condition</th><th>Action</th></tr></thead><tbody id="patientTable"></tbody></table>
+</div>
+</div>
+
+<!-- PATIENT FILE MODAL + QR -->
+<div class="modal" id="modal">
+<div class="modal-box">
+<button onclick="closeModal()" style="float:right;border:none;background:none;font-size:20px;cursor:pointer">✕</button>
+<img id="mPic" style="width:110px;height:110px;border-radius:50%;object-fit:cover;border:3px solid #0284c7">
+<h2 id="mName" style="margin-top:10px"></h2>
+<p id="mBasic" style="color:#64748b;font-size:13px"></p>
+<div class="vital-grid">
+<div class="vital"><span>BP</span><b id="mBP">-</b></div>
+<div class="vital"><span>TEMP</span><b id="mTemp">-</b></div>
+<div class="vital"><span>PULSE</span><b id="mPulse">-</b></div>
+<div class="vital"><span>WEIGHT</span><b id="mWeight">-</b></div>
+<div class="vital"><span>HEIGHT</span><b id="mHeight">-</b></div>
+<div class="vital"><span>SPO2</span><b id="mOxy">-</b></div>
+</div>
+<div style="text-align:left;background:#f8fafc;border-radius:10px;padding:12px;margin-top:15px;font-size:13px;line-height:1.7" id="mDetails"></div>
+<h4 style="margin-top:18px">📱 Scan Me - Patient Health Summary</h4>
+<p style="font-size:12px;color:#64748b">Patient fit scan this QR to see their health info</p>
+<div id="qrBox" style="display:flex;justify-content:center;margin:12px auto"></div>
+<p id="qrStatus" style="font-size:12px;color:#64748b">Scanning this go show patient health summary</p>
+<button class="btn" style="background:#16a34a" onclick="printQR()">🖨️ Print / Save QR Card</button>
+</div>
+</div>
+
+<script>
+let patients = JSON.parse(localStorage.getItem('medicare_patients') || '[]');
+let tempPic = '';
+function previewPic(input){ let f=input.files[0]; if(!f) return; let r=new FileReader(); r.onload=e=>{ let im=new Image(); im.onload=()=>{ let c=document.createElement('canvas'),s=Math.min(1,200/Math.max(im.width,im.height)); c.width=im.width*s; c.height=im.height*s; c.getContext('2d').drawImage(im,0,0,c.width,c.height); tempPic=c.toDataURL('image/jpeg',.7); let img=document.getElementById('picPreview'); img.src=tempPic; img.style.display='block'; }; im.src=e.target.result; }; r.readAsDataURL(f); }
+function save(){ try{ localStorage.setItem('medicare_patients', JSON.stringify(patients)); }catch(e){ alert('Browser storage is full. Remove old patient photos or export a backup in Settings.'); } render(); }
+function addPatient(){
+  let name=document.getElementById('pName').value.trim(); let phone=document.getElementById('pPhone').value.trim();
+  let msg=document.getElementById('msg');
+  if(!name||!phone){ msg.style.color='red'; msg.innerText='Please fill Name and Phone'; return; }
+  if(patients.some(p=>p.phone===phone) && !confirm('A patient with this phone number already exists. Register anyway?')) return;
+  patients.push({ id:Date.now(), pic:tempPic, name, phone, age:document.getElementById('pAge').value, gender:document.getElementById('pGender').value, blood:document.getElementById('pBlood').value, geno:document.getElementById('pGeno').value, bp:document.getElementById('vBP').value||'-', temp:document.getElementById('vTemp').value||'-', pulse:document.getElementById('vPulse').value||'-', weight:document.getElementById('vWeight').value||'-', height:document.getElementById('vHeight').value||'-', oxy:document.getElementById('vOxy').value||'-', allergy:document.getElementById('pAllergy').value||'None', cond:document.getElementById('pCondition').value||'General', nextKin:document.getElementById('pNextKin').value||'-', address:document.getElementById('pAddress').value||'-', note:document.getElementById('pNote').value||'No note' });
+  save(); msg.style.color='green'; msg.innerText='✅ '+name+' registered with Vitals & QR!';
+  tempPic=''; document.getElementById('picPreview').style.display='none';
+  ['pName','pPhone','pAge','vBP','vTemp','vPulse','vWeight','vHeight','vOxy','pAllergy','pCondition','pNextKin','pAddress','pNote'].forEach(id=>document.getElementById(id).value='');
+}
+function deletePatient(id){ if(confirm('Delete this patient?')){ patients=patients.filter(p=>p.id!==id); save(); } }
+function viewPatient(id){
+  let p=patients.find(x=>x.id===id); if(!p) return;
+  document.getElementById('mPic').src = p.pic || 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="110" height="110"><rect width="110" height="110" fill="%23e2e8f0"/></svg>';
+  document.getElementById('mName').innerText=p.name;
+  document.getElementById('mBasic').innerText=`${p.age} yrs • ${p.gender} • ${p.blood} • Genotype ${p.geno} • ${p.phone}`;
+  document.getElementById('mBP').innerText=p.bp; document.getElementById('mTemp').innerText=p.temp+'°C'; document.getElementById('mPulse').innerText=p.pulse;
+  document.getElementById('mWeight').innerText=p.weight+' kg'; document.getElementById('mHeight').innerText=p.height+' cm'; document.getElementById('mOxy').innerText=p.oxy;
+  document.getElementById('mDetails').innerHTML=`<b>🩺 Condition:</b> ${p.cond}<br><b>⚠️ Allergies:</b> ${p.allergy}<br><b>👨‍👩‍👦 Next of Kin:</b> ${p.nextKin}<br><b>📍 Address:</b> ${p.address}<br><b>📝 Doctor Note:</b> ${p.note}`;
+  // QR DATA
+  let box=document.getElementById('qrBox'); box.innerHTML='';
+  if(window.QRCode){ new QRCode(box,{text:`MEDICARE EMERGENCY CARD\nName: ${p.name}\nBlood: ${p.blood} | Genotype: ${p.geno}\nAllergies: ${p.allergy}\nPatient ID: ${p.id}`,width:170,height:170}); } else { box.innerText='QR library could not load - check internet connection'; }
+  document.getElementById('qrStatus').innerText = 'QR Ready for ' + p.name + ' ✅';
+  document.getElementById('modal').style.display='flex';
+}
+function closeModal(){ document.getElementById('modal').style.display='none'; }
+function printQR(){ window.print(); }
+function render(){
+  document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+  let q=document.getElementById('search').value.toLowerCase();
+  let filtered=patients.filter(p=>(p.name+' '+p.phone+' '+p.cond).toLowerCase().includes(q));
+  document.getElementById('patientTable').innerHTML=filtered.slice().reverse().map(p=>`
+  <tr><td>${p.pic?`<img src="${p.pic}" class="avatar">`:`<div class="avatar">👤</div>`}</td>
+  <td><b>${p.name}</b><br><span style="font-size:12px;color:#64748b">${p.phone}</span></td>
+  <td>${p.age} yrs<br>${p.gender}</td>
+  <td style="font-size:12px">BP: ${p.bp}<br>Temp: ${p.temp}°C<br>Pulse: ${p.pulse}</td>
+  <td>${p.cond}<br><span style="font-size:11px;color:#dc2626">Allergy: ${p.allergy}</span></td>
+  <td><button onclick="viewPatient(${p.id})" style="background:#0284c7;color:white;border:none;padding:7px 12px;border-radius:6px;cursor:pointer">View + QR 📱</button><br><button onclick="deletePatient(${p.id})" style="color:#dc2626;border:none;background:none;cursor:pointer;margin-top:6px">Delete</button></td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px">No patient yet</td></tr>';
+}
+function logout(){ localStorage.removeItem('medicare_user'); window.location.href='login.html'; }
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Appointments</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#0f172a;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:22px} .sidebar h2 span{color:#38bdf8}
+.sidebar a{display:block;color:#cbd5e1;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#1e293b;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:11px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.btn{width:100%;background:#0284c7;color:white;border:none;padding:13px;border-radius:8px;font-weight:bold;margin-top:18px;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:15px;font-size:14px}
+th,td{padding:11px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.status{padding:4px 10px;border-radius:20px;font-size:12px;font-weight:bold;border:none;cursor:pointer}
+.waiting{background:#fef9c3;color:#854d0e} .done{background:#dcfce7;color:#166534} .cancelled{background:#fee2e2;color:#991b1b}
+@media(max-width:700px){.sidebar{display:none}.main{margin-left:0}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<h2>Medicare <span>EMR</span></h2>
+<p style="font-size:12px;color:#94a3b8" id="userInfo">Loading...</p>
+<a href="index.html">🏠 Dashboard</a>
+<a href="patients.html">👥 Patients</a>
+<a href="appointments.html" class="active">📅 Appointments</a>
+<a href="staff.html">👨‍⚕️ Doctors & Staff</a>
+<a href="pharmacy.html">💊 Pharmacy</a>
+<a href="lab.html">🧪 Laboratory</a>
+<a href="billings.html">💰 Billing</a>
+<a href="reports.html">📊 Reports</a>
+<a href="settings.html">⚙️ Settings</a>
+<a href="login.html" onclick="logout()">🚪 Logout</a>
+</div>
+
+<div class="main">
+<h1>📅 Appointments</h1><p style="color:#64748b;font-size:13px">Book patient to see doctor</p>
+
+<div class="card">
+<h3>➕ Book New Appointment</h3>
+<div class="row">
+<div><label>Select Patient</label><select id="aPatient"></select></div>
+<div><label>Select Doctor</label><select id="aDoctor"><option>Dr. OWOLABI SOLOMON - General</option><option>Dr. Ada - Pediatrics</option><option>Dr. Musa - Surgery</option><option>Dr. Grace - Gynecology</option></select></div>
+</div>
+<div class="row">
+<div><label>Date</label><input type="date" id="aDate"></div>
+<div><label>Time</label><input type="time" id="aTime"></div>
+</div>
+<label>Reason / Complaint</label>
+<input id="aReason" placeholder="e.g Malaria, Checkup, Follow-up">
+<button class="btn" onclick="addAppt()">Book Appointment →</button>
+<p id="msg" style="text-align:center;margin-top:10px;font-size:13px"></p>
+</div>
+
+<div class="card">
+<h3>📋 Today's Appointments <span id="count" style="font-size:13px;color:#0284c7"></span></h3>
+<table><thead><tr><th>Patient</th><th>Doctor</th><th>Date / Time</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead><tbody id="apptTable"></tbody></table>
+</div>
+</div>
+
+<script>
+let patients = JSON.parse(localStorage.getItem('medicare_patients') || '[]');
+let appts = JSON.parse(localStorage.getItem('medicare_appts') || '[]');
+function save(){ localStorage.setItem('medicare_appts', JSON.stringify(appts)); render(); }
+function addAppt(){
+  let patient=document.getElementById('aPatient').value;
+  let doctor=document.getElementById('aDoctor').value;
+  let date=document.getElementById('aDate').value;
+  let time=document.getElementById('aTime').value;
+  let reason=document.getElementById('aReason').value || 'General Checkup';
+  let msg=document.getElementById('msg');
+  if(!patient || !date || !time){ msg.style.color='red'; msg.innerText='Please select patient, date and time'; return; }
+  if(appts.some(a=>a.doctor===doctor&&a.date===date&&a.time===time&&a.status!=='Cancelled')){ msg.style.color='red'; msg.innerText='⚠️ '+doctor+' already has an appointment at that time'; return; }
+  appts.push({id:Date.now(), patient, doctor, date, time, reason, status:'Waiting'});
+  save(); msg.style.color='green'; msg.innerText='✅ Appointment booked for '+patient;
+  document.getElementById('aReason').value='';
+}
+function changeStatus(id, newStatus){ appts = appts.map(a=> a.id===id ? {...a, status:newStatus} : a); save(); }
+function deleteAppt(id){ if(confirm('Cancel this appointment?')){ appts=appts.filter(a=>a.id!==id); save(); } }
+function render(){
+  document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+  let sel=document.getElementById('aPatient');
+  sel.innerHTML = patients.length ? patients.map(p=>`<option>${p.name} - ${p.phone}</option>`).join('') : '<option>No patient yet - Go register patient first</option>';
+  document.getElementById('count').innerText='('+appts.length+' total)';
+  document.getElementById('apptTable').innerHTML = appts.slice().reverse().map(a=>`
+  <tr><td><b>${a.patient}</b></td><td>${a.doctor}</td><td>${a.date}<br>${a.time}</td><td>${a.reason}</td>
+  <td><span class="status ${a.status=='Waiting'?'waiting':a.status=='Done'?'done':'cancelled'}">${a.status}</span></td>
+  <td>
+    <select onchange="changeStatus(${a.id}, this.value)" style="width:auto;padding:6px;border-radius:6px"><option>Change Status</option><option>Waiting</option><option>Done</option><option>Cancelled</option></select>
+    <button onclick="deleteAppt(${a.id})" style="color:#dc2626;border:none;background:none;cursor:pointer;margin-left:8px">Delete</button>
+  </td></tr>`).join('') || '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px">No appointment yet. Book one above 👆</td></tr>';
+}
+function logout(){ localStorage.removeItem('medicare_user'); window.location.href='login.html'; }
+document.getElementById('aDate').value = new Date().toISOString().split('T')[0];
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medicare EMR - Pharmacy + Prescriptions</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#0f172a;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:22px} .sidebar h2 span{color:#38bdf8}
+.sidebar a{display:block;color:#cbd5e1;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#1e293b;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select,textarea{width:100%;padding:11px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.btn{width:100%;background:#0284c7;color:white;border:none;padding:13px;border-radius:8px;font-weight:bold;margin-top:18px;cursor:pointer}
+.btn-green{background:#16a34a} .btn-orange{background:#ea580c}
+.tabs{display:flex;gap:10px;margin-top:20px}
+.tab{padding:12px 20px;border-radius:10px;border:none;cursor:pointer;font-weight:bold;background:#e2e8f0}
+.tab.active{background:#0284c7;color:white}
+table{width:100%;border-collapse:collapse;margin-top:15px;font-size:14px}
+th,td{padding:11px;text-align:left;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+.suggest{border:1px solid #cbd5e1;border-radius:8px;max-height:180px;overflow:auto;display:none;background:white}
+.suggest div{padding:10px;cursor:pointer;border-bottom:1px solid #f1f5f9} .suggest div:hover{background:#eff6ff}
+.badge{padding:4px 10px;border-radius:20px;font-size:12px;font-weight:bold}
+.pending{background:#fef9c3;color:#854d0e} .dispensed{background:#dcfce7;color:#166534}
+@media(max-width:700px){.sidebar{display:none}.main{margin-left:0}.row,.row3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="sidebar">
+<h2>Medicare <span>EMR</span></h2><p style="font-size:12px;color:#94a3b8" id="userInfo">Loading...</p>
+<a href="index.html">🏠 Dashboard</a><a href="patients.html">👥 Patients</a><a href="appointments.html">📅 Appointments</a><a href="staff.html">👨‍⚕️ Doctors & Staff</a><a href="pharmacy.html" class="active">💊 Pharmacy</a><a href="lab.html">🧪 Laboratory</a><a href="billings.html">💰 Billing</a><a href="reports.html">📊 Reports</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a>
+</div>
+
+<div class="main">
+<h1>💊 Pharmacy & Prescriptions</h1><p style="color:#64748b;font-size:13px">Doctor prescribes → Pharmacy dispenses • <b id="drugCount"></b> drugs in database</p>
+
+<div class="tabs">
+<button class="tab active" id="tab1" onclick="showTab('prescribe')">📝 Doctor Prescribe</button>
+<button class="tab" id="tab2" onclick="showTab('view')">👀 View Prescriptions <span id="pendingCount"></span></button>
+<button class="tab" id="tab3" onclick="showTab('stock')">📦 Drug Stock</button>
+</div>
+
+<!-- TAB 1: PRESCRIBE -->
+<div id="panel-prescribe" class="card">
+<h3>👨‍⚕️ New Prescription</h3>
+<div class="row">
+<div><label>Select Patient</label><select id="pPatient"></select></div>
+<div><label>Doctor Name</label><input id="pDoctor" value="Dr. OWOLABI SOLOMON"></div>
+</div>
+<label>Diagnosis / Condition</label><input id="pDiag" placeholder="e.g Malaria, Typhoid, Hypertension">
+
+<label>🔍 Search Drug - Type any drug (e.g paracetamol, lonart, amoxicillin)</label>
+<input id="drugSearch" placeholder="Start typing drug name..." onkeyup="searchDrug()" autocomplete="off">
+<div id="suggest" class="suggest"></div>
+
+<div class="row3">
+<div><label>Selected Drug</label><input id="selDrug" readonly placeholder="Select from search above" style="background:#f8fafc"></div>
+<div><label>Dosage</label><select id="dosage"><option>1 tablet</option><option>2 tablets</option><option>1 capsule</option><option>2 capsules</option><option>5ml (1 tsp)</option><option>10ml (2 tsp)</option><option>1 injection</option><option>1 sachet</option><option>Apply / Drop</option></select></div>
+<div><label>Frequency</label><select id="freq"><option>Once daily (OD) - 1x per day</option><option>Twice daily (BD) - 2x per day</option><option>Three times daily (TDS) - 3x per day</option><option>Every 6 hours</option><option>Every 8 hours</option><option>Every 12 hours</option><option>Once weekly</option><option>When needed (PRN)</option><option>At Night (Nocte)</option></select></div>
+</div>
+<div class="row">
+<div><label>Duration</label><select id="duration"><option>3 days</option><option>5 days</option><option>7 days</option><option>10 days</option><option>14 days</option><option>30 days</option><option>Continue / Long term</option></select></div>
+<div><label>Before / After Food</label><select id="food"><option>After Food</option><option>Before Food</option><option>With Food</option><option>Anytime</option></select></div>
+</div>
+<label>Quantity to dispense</label><input id="qty" type="number" min="1" value="1">
+<button class="btn" onclick="addDrugToList()">＋ Add Drug to Prescription</button>
+<label>Doctor's Instruction</label><textarea id="instruction" rows="2" placeholder="e.g Complete the dosage, drink plenty water, come back if fever persists"></textarea>
+<button class="btn btn-orange" onclick="addPrescription()">📝 Send Prescription to Pharmacy →</button>
+<p id="msg" style="text-align:center;margin-top:10px"></p>
+
+<h4 style="margin-top:20px">📋 Drugs in this Prescription</h4>
+<table><thead><tr><th>Drug</th><th>Dosage</th><th>Frequency</th><th>Duration</th></tr></thead><tbody id="currentList"><tr><td colspan="4" style="text-align:center;color:#94a3b8">No drug added yet - search above</td></tr></tbody></table>
+</div>
+
+<!-- TAB 2: VIEW PRESCRIPTIONS -->
+<div id="panel-view" class="card" style="display:none">
+<h3>👀 All Prescriptions</h3>
+<input id="searchRx" placeholder="Search by patient..." onkeyup="renderRx()" style="margin-top:10px">
+<table><thead><tr><th>Patient</th><th>Doctor</th><th>Diagnosis</th><th>Drugs</th><th>Status</th><th>Action</th></tr></thead><tbody id="rxTable"></tbody></table>
+</div>
+
+<!-- TAB 3: STOCK -->
+<div id="panel-stock" class="card" style="display:none">
+<h3>📦 Add Drug to Stock</h3>
+<div class="row"><div><label>Drug Name</label><input id="dName" placeholder="Paracetamol"></div><div><label>Price ₦</label><input id="dPrice" type="number" placeholder="500"></div></div>
+<div class="row"><div><label>Qty</label><input id="dQty" type="number" placeholder="100"></div><div><label>Category</label><select id="dCat"><option>Antimalarial</option><option>Antibiotic</option><option>Pain Relief</option><option>Others</option></select></div></div>
+<button class="btn btn-green" onclick="addStock()">Add to Stock →</button>
+<table><thead><tr><th>Drug</th><th>Price</th><th>Stock</th><th>Action</th></tr></thead><tbody id="stockTable"></tbody></table>
+</div>
+</div>
+
+<script>
+// ===== 300 DRUGS DATABASE - FOR BASIC CONDITIONS =====
+// Format: Name|Condition|Price
+let DRUG_DB_STR = `Paracetamol|Pain/Fever|500,Paracetamol Syrup|Pain/Fever|800,Ibuprofen|Pain/Inflammation|700,Diclofenac|Pain|800,Tramadol|Severe Pain|1200,Aspirin|Pain/Heart|400,
+Lonart|Malaria|3500,Coartem|Malaria|3200,Amatem|Malaria|2800,P-Alaxin|Malaria|2500,Malact|Malaria|2000,Artemether Injection|Severe Malaria|1500,Quinine|Malaria|1800,Fansidar|Malaria|1200,
+Amoxicillin|Infection|2500,Augmentin|Infection|5500,Azithromycin|Infection|4000,Ciprofloxacin|Typhoid/Infection|3000,Metronidazole (Flagyl)|Infection|1500,Doxycycline|Infection|2000,Ceftriaxone Injection|Severe Infection|3500,Gentamicin Injection|Infection|1200,Septrin|Infection|1000,Erythromycin|Infection|2200,Cefuroxime|Infection|6000,Ofloxacin|Infection|2800,Clarithromycin|Infection|6500,
+Vitamin C|Vitamins|1000,Vitamin B Complex|Vitamins|1500,Folic Acid|Blood/Vitamins|500,Iron (Ferrous Sulphate)|Anemia|1200,Calcium + Vitamin D|Bones|3000,Zinc Tablet|Immunity|1000,Multivitamin|Vitamins|2500,Vitamin D3|Vitamins|4000,
+Omeprazole|Ulcer/Acidity|2000,Antacid (Gestid)|Ulcer|1500,Cimetidine|Ulcer|1000,Ranitidine|Ulcer|1200,Misoprostol|Ulcer|2500,
+Loratadine|Allergy/Cold|1000,Cetirizine|Allergy|800,Chlorpheniramine (Piriton)|Allergy|500,Prednisolone|Allergy/Inflammation|1500,Dexamethasone|Allergy|1000,
+Amlodipine|Hypertension|1500,Lisinopril|Hypertension|2000,Losartan|Hypertension|2500,Hydrochlorothiazide|Hypertension|800,Metoprolol|Hypertension/Heart|2000,Nifedipine|Hypertension|1800,
+Metformin|Diabetes|1500,Glibenclamide|Diabetes|1000,Insulin Injection|Diabetes|8000,Glucophage|Diabetes|1800,
+Salbutamol Inhaler|Asthma|4500,Seretide Inhaler|Asthma|12000,Theophylline|Asthma|2000,Montelukast|Asthma|3500,
+Cough Syrup (Benylin)|Cough|2500,Ambroxol Syrup|Cough|2000,Dextromethorphan|Cough|1800,Strepsils|Throat|1000,
+ORS|Diarrhea/Dehydration|500,Imodium (Loperamide)|Diarrhea|1200,Flagyl for Diarrhea|Diarrhea|1500,Probiotics|Stomach|3000,Buscopan|Stomach Pain|2000,
+Albendazole|Worms|800,Mebendazole|Worms|700,Praziquantel|Worms|2500,
+Clotrimazole Cream|Skin Fungal|1500,Funbact-A Cream|Skin|1800,Hydrocortisone Cream|Skin|2000,Ketoconazole Cream|Skin Fungal|2200,Gentamicin Cream|Skin Infection|1200,Betnovate|Skin|2500,
+Eye Drops (Chloramphenicol)|Eye Infection|1500,Eye Drops (Tobrex)|Eye|3000,Artificial Tears|Eye Dry|3500,
+Ear Drops|Ear Infection|2000,Paracetamol + Codeine|Severe Pain|1500,Codeine Syrup|Cough/Pain|2500,
+Magnesium Sulphate|Pregnancy|3000,Pre-natal Vitamins|Pregnancy|4000,Progesterone|Pregnancy|5000,
+Diazepam|Anxiety/Sedative|1500,Fluoxetine|Depression|4000,Sertraline|Depression|5000,Haloperidol|Mental Health|3000,
+Furosemide (Lasix)|Water/Heart|1000,Spironolactone|Heart|2000,Digoxin|Heart|2500,Atorvastatin|Cholesterol|3500,Simvastatin|Cholesterol|3000,
+Warfarin|Blood Thinner|3000,Aspirin 75mg|Heart Prevention|800,Clopidogrel|Heart|4500,
+Ventolin Nebulizer|Asthma|6000,Epinephrine Injection|Emergency|2500,Hydrocortisone Injection|Emergency|1800,Normal Saline Drip|Drip/Rehydration|1500,Dextrose Drip|Drip|1800,Ringer Lactate|Drip|1700,
+Tetanus Injection|Wound|2000,Anti-Rabies Vaccine|Dog Bite|15000,Hepatitis B Vaccine|Vaccine|8000,COVID Vaccine|Vaccine|5000,
+Lidocaine Injection|Pain/Numbing|1500,Bupivacaine|Anesthesia|3000,Propofol|Anesthesia|8000,Ketamine|Anesthesia|6000,
+Morphine|Severe Pain|5000,Pethidine|Severe Pain|4500,Fentanyl|Severe Pain|7000,
+Cefixime|Typhoid|4500,Azithromycin Typhoid|Typhoid|4000,Chloramphenicol|Typhoid|2000,
+Lumefantrine|Malaria|3000,Artesunate|Malaria|2500,Dihydroartemisinin|Malaria|2800,
+Tinidazole|Infection|1800,Secndazole|Infection|2000,Nitrofurantoin|UTI|2500,Ciprofloxacin UTI|UTI|3000,Phenazopyridine|UTI Pain|3500,
+Fluconazole|Fungal|3000,Itraconazole|Fungal|5000,Griseofulvin|Fungal|2500,Nystatin|Fungal|2000,
+Acyclovir|Herpes/Viral|4000,Oseltamivir (Tamiflu)|Flu|12000,Arbidol|Viral|5000,
+Hydroxychloroquine|Malaria/Autoimmune|3000,Chloroquine|Malaria|1000,Primaquine|Malaria|1500,
+Pantoprazole|Ulcer|2500,Esomeprazole|Ulcer|3000,Domperidone|Nausea|1500,Ondansetron|Nausea/Vomiting|2500,Metoclopramide|Nausea|1000,
+Loperamide + ORS|Diarrhea|1800,Charcoal Tablets|Poison/Diarrhea|1000,
+Iron + Folic Acid|Pregnancy Anemia|1500,Calcium Tablets Pregnancy|Pregnancy|2500,
+Atenolol|Hypertension|1500,Propranolol|Hypertension/Anxiety|1200,Enalapril|Hypertension|1800,Valsartan|Hypertension|3000,
+Glimepiride|Diabetes|2000,Janumet|Diabetes|8000,Insulin Glargine|Diabetes|12000,
+Budesonide Inhaler|Asthma|8000,Fluticasone Inhaler|Asthma|9000,Prednisone|Asthma/Inflammation|1200,
+Cetirizine Syrup|Allergy Kids|1200,Loratadine Syrup|Allergy Kids|1500,Salbutamol Syrup|Asthma Kids|1800,
+Amoxicillin Syrup|Infection Kids|2500,Augmentin Syrup|Infection Kids|5500,Septrin Syrup|Infection Kids|1200,Flagyl Syrup|Infection Kids|1500,
+Paracetamol Drops|Fever Kids|800,Ibuprofen Syrup Kids|Fever Kids|1500,Zinc Syrup Kids|Diarrhea Kids|1200,ORS Kids|Dehydration Kids|600,
+Multivitamin Syrup Kids|Vitamins Kids|2500,Appetite Syrup|Appetite|2000,Calcium Syrup Kids|Bones Kids|3000,
+Eye Drops Kids|Eye Kids|1800,Neosporin Ointment|Wound|2000,Betadine|Wound|1500,Plaster/Bandage|Wound Care|500,Cotton Wool|Wound Care|800,Methylated Spirit|Wound Care|1000,Hydrogen Peroxide|Wound Care|800,
+Glibenclamide 5mg|Diabetes|1200,Metformin 850mg|Diabetes|1800,Amlodipine 10mg|Hypertension|2000,Losartan 50mg|Hypertension|2800,
+Vitamin E|Skin/Vitamins|3000,Evening Primrose|Hormonal|4000,Folic Acid 5mg|Pregnancy|800,
+Clomiphene|Fertility|5000,Letrozole|Fertility|6000,Metformin Fertility|Fertility|2000,
+Tamsulosin|Prostate|4000,Finasteride|Prostate|5000,Sildenafil|Erectile|4000,Tadalafil|Erectile|5000,
+Diclofenac Gel|Pain Gel|2000,Deep Heat|Pain|2500,Robb Balm|Pain|1500,Shea Butter Pain Balm|Pain|1800,
+Menthol Balm|Cold|1000,Vicks VapoRub|Cold|2500,Inhaler Menthol|Cold|1500,
+Ginger Tablets|Nausea|1500,Turmeric Capsules|Inflammation|3000,Garlic Capsules|Immunity|2500,Probiotics Capsules|Gut|4000,
+Sodium Bicarbonate|Acidity|800,Magnesium Trisilicate|Acidity|1200,Gaviscon|Acidity|3500,
+Lactulose Syrup|Constipation|2500,Dulcolax|Constipation|1500,Bisacodyl|Constipation|1000,
+Otrivin Nasal Spray|Blocked Nose|2500,Sinutab|Cold/Sinus|2000,Cold Cap|Cold|1200,Procold|Cold|1000,Actifed|Cold|1800,
+Panadol Extra|Headache|1000,Panadol Night|Sleep/Pain|1500,Excedrin|Headache|2000,Migrane Tablets|Migraine|2500,
+Sleeping Tablets (Melatonin)|Sleep|3500,Valerian Root|Sleep|3000,Zolpidem|Sleep|5000,
+Anxiety Tablets (Bromazepam)|Anxiety|3500,Lexotan|Anxiety|4000,
+Iron Injection|Severe Anemia|4000,Blood Tonic (Astymin)|Blood|3000,Blood Tonic (Floradix)|Blood|6000,Blood Tonic (Jawaron)|Blood|2500,
+Malaria Test Kit|Test|1500,Pregnancy Test Kit|Test|1000,Glucose Test Strips|Diabetes Test|5000,BP Machine|Equipment|15000,Thermometer|Equipment|3000,
+Antiseptic (Dettol)|Wound|2000,Hand Sanitizer|Hygiene|1500,Face Mask|Hygiene|500,Gloves|Hygiene|1000,
+Condoms|Protection|1000,Contraceptive Pills|Family Planning|2500,Emergency Pill|Family Planning|3500,Depo Injection|Family Planning|4000,
+Oxytocin Injection|Delivery|2000,Ergometrine|Delivery|2500,Vitamin K Injection|Newborn|1500,
+Ceftriaxone 1g|Severe Infection|4000,Meropenem|Severe Infection|15000,Vancomycin|Severe Infection|12000,
+Nevirapine|HIV|3000,Zidovudine|HIV|3500,Tenofovir|HIV/Hepatitis|8000,Lamivudine|HIV|4000,
+Isoniazid|TB|2000,Rifampicin|TB|2500,Ethambutol|TB|3000,Pyrazinamide|TB|3500,
+Artemether-Lumefantrine 80/480|Malaria|3800,Dihydroartemisinin-Piperaquine|Malaria|4000,Atovaquone-Proguanil|Malaria|8000,
+Amoxicillin-Clavulanate 625mg|Infection|6000,Cefpodoxime|Infection|6500,Levofloxacin|Infection|5000,Moxifloxacin|Infection|7000,
+Clindamycin|Infection|4500,Linezolid|Infection|9000,Doxycycline 100mg|Infection|2200,Minocycline|Infection|4000,
+Ketoconazole Tablets|Fungal|3000,Terbinafine|Fungal|4500,Clotrimazole Pessary|Fungal Women|2000,Miconazole Cream|Fungal|1800,
+Metronidazole 400mg|Infection|1800,Tinidazole 500mg|Infection|2000,Albendazole 400mg|Worms|900,Mebendazole 100mg|Worms|800,
+Hydrocortisone 1% Cream|Skin|2200,Clobetasol Cream|Skin|3000,Mometasone Cream|Skin|3500,Fusidic Acid Cream|Skin Infection|3000,
+Silver Sulfadiazine|Burns|3500,Mebo Burn Cream|Burns|4000,Aloe Vera Gel|Burns/Skin|2000,
+Calamine Lotion|Skin Itch|1800,Anti-Itch Cream|Skin|2000,Sulphur Soap|Skin|1500,Antifungal Soap|Skin|1800,
+Tears Natural|Eye Dry|4000,Timolol Eye Drops|Glaucoma|4500,Latanoprost Eye Drops|Glaucoma|8000,
+Saline Nasal Drops|Nose Kids|1500,Ephedrine Nasal Drops|Nose|2000,
+Iron Syrup Kids|Anemia Kids|2500,Appetite Stimulant Kids|Appetite Kids|2000,
+Glucose Powder|Low Sugar|1000,Honey Cough|Cough Natural|1500,Lemon + Ginger|Cold Natural|1000,
+Vitamin A Capsules|Eyes/Vitamins|1000,Vitamin B12|Nerves|3500,Vitamin K|Blood|2000,Omega-3 Fish Oil|Heart/Brain|6000,Evening Primrose Oil|Hormonal|4500,
+Coenzyme Q10|Heart|8000,Magnesium Tablets|Muscle|3000,Potassium Tablets|Muscle|2500,
+Aspirin 100mg|Heart|900,Warfarin 5mg|Blood Thinner|3200,Heparin Injection|Blood Thinner|6000,
+Furosemide Injection|Emergency Water|1500,Hydrocortisone 100mg Injection|Emergency|2000,Dexamethasone Injection|Emergency|1800,Adrenaline Injection|Emergency|3000,
+Diazepam Injection|Seizure|2500,Phenytoin|Seizure|3500,Carbamazepine|Seizure|4000,Sodium Valproate|Seizure|5000,
+Paracetamol IV|Fever IV|3000,Tramadol Injection|Pain Injection|2500,Diclofenac Injection|Pain Injection|1800,Pentazocine|Pain Injection|3500,
+Cefuroxime Injection|Infection Injection|5000,Gentamicin 80mg Injection|Infection Injection|1500,Metronidazole IV|Infection IV|3000,Ciprofloxacin IV|Infection IV|4500,
+Normal Saline 500ml|Drip|1200,Dextrose Saline|Drip|1500,Haemaccel|Drip|5000,Manitol|Brain Pressure|6000,
+Tetanus Toxoid|Vaccine|2500,Yellow Fever Vaccine|Vaccine|10000,Polio Vaccine|Vaccine|5000,MMR Vaccine|Vaccine|8000,BCG Vaccine|Vaccine|4000,
+Lidocaine 2%|Numbing|2000,Bupivacaine 0.5%|Anesthesia|3500,Ketamine Injection 50mg|Anesthesia|7000,Thiopentone|Anesthesia|8000,
+Atropine Injection|Heart Emergency|2500,Calcium Gluconate|Emergency|3000,Sodium Bicarbonate Injection|Emergency|3500,
+Fentanyl Patch|Chronic Pain|10000,Morphine Tablets 10mg|Chronic Pain|6000,Oxycodone|Chronic Pain|8000,Gabapentin|Nerve Pain|4500,Pregabalin|Nerve Pain|6000,Amitriptyline|Nerve Pain/Depression|2500,
+Duloxetine|Nerve Pain/Depression|5000,Venlafaxine|Depression|6000,Escitalopram|Depression/Anxiety|5500,Alprazolam|Anxiety|4000,Clonazepam|Anxiety/Seizure|4500,
+Quetiapine|Mental Health|6000,Risperidone|Mental Health|5500,Olanzapine|Mental Health|6500,Chlorpromazine|Mental Health|3000,
+Levodopa|Parkinson|7000,Donepezil|Dementia|8000,Memantine|Dementia|9000,
+Insulin Mixtard|Diabetes|9000,Insulin Actrapid|Diabetes|8500,Insulin Lantus|Diabetes|15000,Metformin 500mg|Diabetes|1200,Sitagliptin|Diabetes|7000,
+Amlodipine 5mg|Hypertension|1200,Enalapril 10mg|Hypertension|1800,Losartan 100mg|Hypertension|3200,Hydrochlorothiazide 25mg|Hypertension|900,Bisoprolol|Hypertension/Heart|2500,
+Atorvastatin 20mg|Cholesterol|4000,Rosuvastatin|Cholesterol|5000,Fenofibrate|Cholesterol|4500,
+Allopurinol|Gout|2500,Colchicine|Gout|3000,Febuxostat|Gout|6000,
+Methotrexate|Arthritis/Cancer|5000,Hydroxychloroquine Arthritis|Arthritis|3500,Sulfasalazine|Arthritis|4000,
+Prednisolone 5mg|Inflammation|1000,Methylprednisolone|Inflammation|4500,Triamcinolone Injection|Joint Pain|5000,
+Vitamin D 50000IU|Vitamin D Deficiency|5000,Calcium 600mg + D3|Bones|3500,Alendronate|Bones|6000,
+Ferrous Fumarate|Anemia|1500, Folic Acid + Iron Syrup|Anemia|2000, Erythropoietin Injection|Anemia Kidney|15000,
+Lactulose 200ml|Constipation|2800,Senna Tablets|Constipation|1200,Glycerin Suppository|Constipation|800,
+Ondansetron 8mg|Nausea|2800,Prochlorperazine|Nausea|2000,Cyclizine|Nausea|2500,
+Ranitidine 150mg|Ulcer|1300,Omeprazole 20mg|Ulcer|2200,Pantoprazole 40mg|Ulcer|2800,Esomeprazole 40mg|Ulcer|3500,Sucralfate|Ulcer|3000,
+Simethicone|Gas/Bloating|1500,Charcoal + Simethicone|Gas|1800,Digestive Enzymes|Digestion|3500,
+Probiotics 10 Billion|Gut|5000,Prebiotics|Gut|4000,Yogurt Probiotic Drink|Gut|2000,
+Cough Syrup Codeine|Severe Cough|3000,Cough Syrup Herbal|Cough|2500,Throat Lozenges Honey|Throat|1200,Throat Spray|Throat|3000,
+Asthma Preventer Inhaler|Asthma|10000,Reliever Inhaler Blue|Asthma|5000,Nebulizer Solution|Asthma|7000,Prednisolone Asthma|Asthma|1500,
+Antihistamine Night|Allergy Sleep|1500,Fexofenadine|Allergy|2500,Desloratadine|Allergy|3000,Levocetirizine|Allergy|2000,
+Nasal Spray Steroid|Allergy Nose|5000,Nasal Spray Antihistamine|Allergy Nose|4500,Sinus Tablets|Sinus|2500,
+Eczema Cream|Eczema|3500,Psoriasis Cream|Psoriasis|5000,Acne Cream (Benzoyl Peroxide)|Acne|3000,Acne Tablets (Doxycycline)|Acne|3500,Retin-A Cream|Acne|4500,
+Hair Growth Oil|Hair|4000,Anti-Dandruff Shampoo|Dandruff|3000,Ketoconazole Shampoo|Dandruff|3500,
+Nail Fungus Treatment|Fungal Nail|5000,Wart Removal|Skin Wart|3000,Skin Lightening Safe (Vitamin C Serum)|Skin|6000,Sunscreen SPF 50|Skin Protection|5000,
+Erectile Tablets (Viagra 100mg)|Erectile|5000,Erectile Tablets (Cialis)|Erectile|6000,Delay Spray|Erectile|4000,Libido Capsules|Libido|5000,
+Fertility Tablets Women|Fertility|7000,Ovulation Test Kit|Fertility Test|3500,Pregnancy Multivitamin|Pregnancy|5000,Anti-Nausea Pregnancy|Pregnancy Nausea|2500,
+Baby Formula|Baby|8000,Baby Vitamins|Baby|3000,Diaper Rash Cream|Baby|2500,Baby Cough Syrup|Baby Cough|2000,Baby Paracetamol|Baby Fever|1200,
+ORS Orange|Dehydration|600,ORS Lemon|Dehydration|600,Zinc 20mg|Diarrhea Kids|1000,
+Tetanus + Diphtheria Vaccine|Vaccine|6000,Flu Vaccine|Vaccine|12000,Pneumonia Vaccine|Vaccine|15000,Meningitis Vaccine|Vaccine|18000,
+Malaria Prophylaxis (Malarone)|Malaria Prevention|10000,Doxycycline Malaria Prevention|Malaria Prevention|3000,
+Travel Sickness Tablets|Travel|1500,Motion Sickness Patch|Travel|3000,
+Insect Repellent|Malaria Prevention|2500,Mosquito Net|Malaria Prevention|5000,
+Hand Wash|Hygiene|1200,Dettol Soap|Hygiene|1500,Toothpaste Sensitive|Teeth|2500,Mouthwash|Teeth|3000,Toothache Gel|Teeth Pain|2000,
+Ear Wax Removal Drops|Ear|2500,Hearing Aid Batteries|Ear|3000,
+Contact Lens Solution|Eye|4000,Reading Glasses|Eye|5000,
+Joint Supplement (Glucosamine)|Joints|7000,Collagen Powder|Joints/Skin|8000,Protein Powder|Muscle|12000,Weight Gain Powder|Weight Gain|10000,Weight Loss Tea (Safe Herbal)|Weight|5000,
+Green Tea Capsules|Antioxidant|3500,Ginkgo Biloba|Memory|5000,Ginseng|Energy|6000,Maca Powder|Energy/Libido|5500,
+Turmeric + Curcumin|Inflammation|4000,Black Seed Oil|Immunity|3500,Moringa Capsules|Immunity|3000,Spirulina|Immunity|4500,
+Honey Pure|Natural|3000,Royal Jelly|Immunity|7000,Propolis Spray|Throat Immunity|4000,
+Apple Cider Vinegar|Digestion|3500,Aloe Vera Juice|Digestion|4000,
+Coconut Oil|Skin/Hair|3000,Shea Butter Pure|Skin|2500,Cocoa Butter|Skin|3000,
+Baby Oil|Baby Skin|2000,Petroleum Jelly|Skin|1500,Moisturizing Lotion|Skin|3500,
+Antiperspirant|Sweat|3000,Deodorant Spray|Hygiene|2500,Body Wash|Hygiene|3500,
+Shampoo Anti-Hair Fall|Hair|4000,Conditioner|Hair|3500,Hair Vitamins|Hair|6000,
+Nail Polish Remover|Nails|1500,Hand Cream|Skin|2500,Foot Cream|Feet|3000,
+First Aid Kit|Emergency|8000,Hot Water Bottle|Pain|3000,Ice Pack|Pain/Swelling|2500,Back Support Belt|Back Pain|8000,Knee Support|Knee Pain|6000,
+Digital Thermometer|Equipment|3500,Infrared Thermometer|Equipment|8000,Pulse Oximeter|Equipment|12000,Glucometer|Equipment|15000,BP Monitor Digital|Equipment|20000,
+Stethoscope|Equipment|10000,Weighing Scale|Equipment|12000,Height Measure|Equipment|5000,
+Crutches|Mobility|15000,Wheelchair|Mobility|80000,Walking Stick|Mobility|8000,
+Hospital Gown|Clothing|5000,Surgical Mask Box|Hygiene|5000,Examination Gloves Box|Hygiene|6000,
+IV Cannula|Hospital|1000,Syringe 5ml|Hospital|500,Needle|Hospital|300,Cotton Roll|Hospital|1200,Gauze|Hospital|1000,Adhesive Tape|Hospital|800,
+Urine Test Strips|Test|4000,Malaria Rapid Test|Test|2000,HIV Test Kit|Test|3000,Hepatitis Test Kit|Test|4000,
+Vitamin B1|Nerves|1500,Vitamin B6|Nerves|1800,Vitamin B12 Injection|Nerves|4000,Folic Acid Injection|Anemia|3000,
+Iron Dextran Injection|Anemia|5000,Vitamin C Injection|Immunity|3500,Vitamin D Injection|Vitamin D|6000,
+Calcium Injection|Emergency|3000,Magnesium Injection|Emergency|3500,Potassium Injection|Emergency|3000,
+Sodium Chloride Injection|Emergency|2000,Glucose 50% Injection|Low Sugar Emergency|3500,
+Adrenaline 1mg|Emergency|3000,Noradrenaline|Emergency|8000,Dopamine|Emergency|7000,
+Heparin 5000IU|Blood Thinner|7000,Enoxaparin Injection|Blood Thinner|12000,Aspirin Injection|Heart Emergency|5000,
+Streptokinase|Heart Emergency|25000,Alteplase|Stroke Emergency|50000,
+Mannitol 20%|Brain Swelling|7000,Furosemide 40mg Injection|Heart Emergency|2000,
+Oxytocin 10IU|Delivery Emergency|2500,Misoprostol 200mcg|Delivery|3000,Magnesium Sulphate 50%|Pregnancy Emergency|4000,
+Ergometrine 0.5mg|Delivery|3000,Carbetocin|Delivery|8000,
+Vitamin K 10mg|Newborn/Bleeding|2000,Tranexamic Acid|Bleeding|4000,Phytomenadione|Bleeding|3500,
+Anti-Snake Venom|Snake Bite|25000,Anti-Tetanus Serum|Wound Emergency|8000,Anti-Rabies Immunoglobulin|Dog Bite Emergency|20000,
+Activated Charcoal|Poison|2500,Naloxone|Overdose Emergency|8000,Flumazenil|Overdose|12000,
+Hydrocortisone 200mg|Allergy Emergency|3000,Chlorpheniramine Injection|Allergy Emergency|2000,Promethazine Injection|Allergy/Nausea|2500,
+Metoclopramide Injection|Nausea Emergency|2000,Ondansetron Injection|Nausea Emergency|3500,
+Tramadol 100mg Injection|Pain Emergency|3000,Morphine 10mg Injection|Pain Emergency|6000,Pethidine 100mg|Pain Emergency|5000,
+Diazepam 10mg Injection|Seizure Emergency|3000,Phenobarbitone|Seizure|4000,Levetiracetam|Seizure|7000,
+Insulin Regular|Diabetes Emergency|9000,Glucagon Injection|Low Sugar Emergency|10000,
+Salbutamol Nebulizer 5mg|Asthma Emergency|6000,Ipratropium Nebulizer|Asthma Emergency|7000,Aminophylline Injection|Asthma Emergency|4000,
+Ceftriaxone 500mg|Infection|3500,Cefotaxime|Infection|5000,Metronidazole 500mg IV|Infection|3500,Amoxicillin 500mg|Infection|2800,
+Azithromycin 500mg|Infection|4500,Doxycycline 100mg Capsule|Infection|2400,Levofloxacin 500mg|Infection|5500,
+Fluconazole 150mg|Fungal|3500,Clotrimazole 500mg Pessary|Fungal|2500,Itraconazole 100mg|Fungal|5500,
+Acyclovir 400mg|Viral|4500,Valacyclovir|Viral|8000,
+Tenofovir 300mg|HIV/Hepatitis|9000,Emtricitabine|HIV|7000,Efavirenz|HIV|5000,Dolutegravir|HIV|8000,
+Isoniazid 300mg|TB|2200,Rifampicin 300mg|TB|2800,Pyrazinamide 500mg|TB|3800,Ethambutol 400mg|TB|3200,
+Artemether 80mg Injection|Severe Malaria|2000,Quinine 600mg|Malaria|2000,Chloroquine 250mg|Malaria|1200,
+Paracetamol 1000mg|Severe Pain/Fever|800,Ibuprofen 400mg|Pain|900,Diclofenac 50mg|Pain|900,Naproxen 500mg|Pain|1500,Mefenamic Acid|Pain/Period|1200,
+Tramadol 50mg Capsule|Moderate Pain|1500,Codeine 30mg|Pain/Cough|2000,Pregabalin 75mg|Nerve Pain|6500,Gabapentin 300mg|Nerve Pain|5000,
+Omeprazole 40mg|Ulcer|2800,Esomeprazole 20mg|Ulcer|3200,Pantoprazole 20mg|Ulcer|3000,Ranitidine 300mg|Ulcer|1800,
+Loratadine 10mg|Allergy|1200,Cetirizine 10mg|Allergy|1000,Fexofenadine 180mg|Allergy|3000,Prednisolone 10mg|Allergy|1800,
+Amlodipine 2.5mg|Hypertension|1000,Lisinopril 10mg|Hypertension|2200,Losartan 25mg|Hypertension|2500,Enalapril 5mg|Hypertension|1500,
+Metformin 1000mg|Diabetes|2000,Glibenclamide 2.5mg|Diabetes|1200,Glimepiride 2mg|Diabetes|2200,Sitagliptin 100mg|Diabetes|7500,
+Atorvastatin 10mg|Cholesterol|3500,Simvastatin 20mg|Cholesterol|3200,Rosuvastatin 10mg|Cholesterol|5500,
+Furosemide 20mg|Water/Heart|1200,Spironolactone 25mg|Heart|2200,Hydrochlorothiazide 50mg|Hypertension|1000,
+Warfarin 2mg|Blood Thinner|2800,Clopidogrel 75mg|Heart|5000,Aspirin 81mg|Heart|900,
+Sertraline 50mg|Depression|5500,Fluoxetine 20mg|Depression|4500,Escitalopram 10mg|Depression|6000,Amitriptyline 25mg|Depression/Pain|2800,
+Alprazolam 0.5mg|Anxiety|4500,Diazepam 5mg|Anxiety|1800,Clonazepam 2mg|Anxiety/Seizure|5000,
+Haloperidol 5mg|Mental Health|3200,Risperidone 2mg|Mental Health|6000,Olanzapine 10mg|Mental Health|7000,Quetiapine 100mg|Mental Health|6500,
+Levodopa 250mg|Parkinson|7500,Carbamazepine 200mg|Seizure|4200,Sodium Valproate 500mg|Seizure|5500,Phenytoin 100mg|Seizure|3800,
+Salbutamol 100mcg Inhaler|Asthma|5000,Budesonide 200mcg Inhaler|Asthma|8500,Seretide 250 Inhaler|Asthma|13000,Montelukast 10mg|Asthma|3800,Theophylline 200mg|Asthma|2200,
+Benylin Dry Cough|Cough|2800,Benylin Wet Cough|Cough|2800,Ambroxol 30mg|Cough|2200,Bromhexine|Cough|2000,
+ORS 1 Litre|Dehydration|700,Imodium 2mg|Diarrhea|1300,Buscopan 10mg|Stomach Pain|2200,Hyoscine|Stomach Pain|2500,
+Albendazole 200mg|Worms|900,Mebendazole 500mg|Worms|900,Praziquantel 600mg|Worms|2800,Niclosamide|Worms|3000,
+Clotrimazole 1% Cream|Skin Fungal|1800,Ketoconazole 2% Cream|Skin Fungal|2500,Miconazole 2% Cream|Skin Fungal|2000,Terbinafine Cream|Skin Fungal|4000,
+Hydrocortisone 0.5% Cream|Skin|2000,Betamethasone Cream|Skin|2800,Clobetasol 0.05% Cream|Skin|3200,Fusidic Acid 2% Cream|Skin Infection|3200,
+Chloramphenicol Eye Drops|Eye Infection|1800,Gentamicin Eye Drops|Eye Infection|2000,Tobramycin Eye Drops|Eye Infection|3500,Ciprofloxacin Eye Drops|Eye Infection|3000,
+Ear Drops Antibiotic|Ear Infection|2200,Ear Drops Antifungal|Ear Infection|2500,Ear Wax Drops|Ear|2800,
+Magnesium Sulphate Tablets|Pregnancy|3200,Folic Acid 5mg Tablets|Pregnancy|900,Pre-natal Multivitamin|Pregnancy|4500,Iron Fumarate 200mg|Pregnancy Anemia|1800,
+Diazepam Syrup Kids|Seizure Kids|2500,Paracetamol Syrup 120mg|Fever Kids|1000,Ibuprofen Syrup 100mg|Fever Kids|1800,Amoxicillin Syrup 250mg|Infection Kids|2800,
+Cetirizine Syrup 5mg|Allergy Kids|1500,Loratadine Syrup 5mg|Allergy Kids|1800,Salbutamol Syrup 2mg|Asthma Kids|2000,Zinc Syrup 10mg|Diarrhea Kids|1500,
+Multivitamin Syrup 200ml|Vitamins Kids|2800,Calcium Syrup 200ml|Bones Kids|3200,Iron Syrup 200ml|Anemia Kids|2800,
+Vitamin A 200000IU|Eyes Kids|1200,Vitamin D Drops Kids|Vitamins Kids|3500,Appetite Syrup Kids|Appetite Kids|2200,
+Neosporin Ointment 15g|Wound|2200,Betadine Solution 100ml|Wound|1800,Silver Sulfadiazine 1%|Burns|3800,Mebo Ointment|Burns|4500,
+Calamine Lotion 100ml|Skin Itch|2000,Anti-Itch Lotion|Skin Itch|2200,Sulphur Ointment|Skin|1800,Antifungal Soap 100g|Skin|2000,
+Timolol 0.5% Eye Drops|Glaucoma|5000,Latanoprost 0.005%|Glaucoma|8500,Artificial Tears 10ml|Eye Dry|4200,
+Saline Nasal Drops 10ml|Nose Kids|1800,Otrivin 0.1% Nasal Spray|Blocked Nose|2800,Sinutab Extra|Cold/Sinus|2200,Procold Extra|Cold|1200,Actifed Syrup|Cold Kids|2000,
+Panadol Advance|Headache|1200,Panadol Extra 500mg|Headache|1200,Excedrin Migraine|Migraine|2200,Sumatriptan|Migraine|6000,
+Melatonin 5mg|Sleep|4000,Valerian 500mg|Sleep|3200,Zolpidem 10mg|Sleep|5500,Bromazepam 3mg|Anxiety|3800,
+Iron Injection 100mg|Severe Anemia|4500,Blood Tonic Astymin 200ml|Blood|3200,Blood Tonic Jawaron 200ml|Blood|2800,Floradix 500ml|Blood|6500,
+Malaria Test Kit Single|Test|1800,Pregnancy Test Strip|Test|1200,Glucose Test Strips 50|Diabetes Test|5500,BP Machine Upper Arm|Equipment|22000,Thermometer Digital|Equipment|3500,
+Hand Sanitizer 500ml|Hygiene|1800,Face Mask 50pcs|Hygiene|6000,Examination Gloves 100pcs|Hygiene|7000,Dettol 500ml|Wound|2200,
+Condoms 3pcs|Protection|1200,Postinor-2|Emergency Contraceptive|4000,Microgynon|Family Planning|2800,Depo-Provera Injection|Family Planning|4500,
+Oxytocin 10IU Injection|Delivery|2800,Ergometrine 0.2mg|Delivery|3200,Vitamin K 1mg Newborn|Newborn|1800,Tranexamic Acid 500mg|Bleeding|4500,
+Ceftriaxone 1g Injection|Severe Infection|4500,Meropenem 1g|Severe Infection|16000,Vancomycin 500mg|Severe Infection|13000,Linezolid 600mg|Severe Infection|9500,
+Nevirapine 200mg|HIV|3200,Zidovudine 300mg|HIV|3800,Tenofovir 300mg|HIV|9000,Lamivudine 150mg|HIV|4200,Dolutegravir 50mg|HIV|8500,
+Isoniazid 100mg|TB|1800,Rifampicin 150mg|TB|2600,Ethambutol 100mg|TB|2800,Pyrazinamide 400mg|TB|3600,
+Artemether-Lumefantrine 20/120|Malaria|4000,Dihydroartemisinin-Piperaquine 40/320|Malaria|4500,Atovaquone-Proguanil 250/100|Malaria|8500,
+Amoxicillin-Clavulanate 1g|Infection|6500,Cefpodoxime 200mg|Infection|7000,Levofloxacin 750mg|Infection|6000,Moxifloxacin 400mg|Infection|7500,
+Clindamycin 300mg|Infection|5000,Doxycycline 100mg Capsule|Infection|2500,Minocycline 100mg|Infection|4500,
+Ketoconazole 200mg Tablets|Fungal|3200,Terbinafine 250mg|Fungal|5000,Clotrimazole 100mg Pessary|Fungal Women|2200,Miconazole 400mg Pessary|Fungal Women|2500,
+Metronidazole 200mg|Infection|1500,Tinidazole 1000mg|Infection|2200,Albendazole 400mg Chewable|Worms|1000,Mebendazole 100mg Chewable|Worms|900,
+Hydrocortisone 1% Ointment|Skin|2400,Clobetasol Ointment|Skin|3400,Mometasone Ointment|Skin|3800,Fusidic Acid Ointment|Skin Infection|3400,
+Silver Sulfadiazine Cream 400g|Burns|4000,Mebo Burn Ointment 40g|Burns|4800,Aloe Vera Gel 200ml|Burns/Skin|2200,
+Calamine Lotion 200ml|Skin Itch|2200,Anti-Itch Cream 30g|Skin Itch|2200,Sulphur Soap 100g|Skin|1700,Antifungal Soap 100g|Skin|2000,
+Tears Natural 15ml|Eye Dry|4500,Timolol 0.25% Eye Drops|Glaucoma|4800,Latanoprost 0.005% Eye Drops|Glaucoma|9000,
+Saline Nasal Drops 15ml|Nose Kids|1800,Ephedrine Nasal Drops 1%|Nose|2200,
+Iron Syrup 200ml Kids|Anemia Kids|2800,Appetite Stimulant Syrup Kids|Appetite Kids|2200,
+Glucose Powder 100g|Low Sugar|1200,Honey Cough Syrup 200ml|Cough Natural|1800,Lemon + Ginger Syrup|Cold Natural|1500,
+Vitamin A Capsules 50000IU|Eyes/Vitamins|1200,Vitamin B12 1000mcg|Nerves|3800,Vitamin K 10mg|Blood|2200,Omega-3 Fish Oil 1000mg|Heart/Brain|6500,Evening Primrose Oil 1000mg|Hormonal|5000,
+Coenzyme Q10 100mg|Heart|8500,Magnesium 400mg|Muscle|3200,Potassium 600mg|Muscle|2800,
+Aspirin 100mg Dispersible|Heart|1000,Warfarin 5mg Tablets|Blood Thinner|3400,Heparin 5000IU Injection|Blood Thinner|7500,Enoxaparin 40mg Injection|Blood Thinner|13000,
+Furosemide 40mg Injection|Emergency Water|1800,Hydrocortisone 100mg Injection|Emergency|2200,Dexamethasone 4mg Injection|Emergency|2000,Adrenaline 1mg/ml|Emergency|3200,
+Diazepam 10mg Injection|Seizure Emergency|2800,Phenytoin 100mg Injection|Seizure|3800,Carbamazepine 400mg|Seizure|4500,Sodium Valproate 200mg|Seizure|5200,
+Paracetamol IV 1g|Fever IV|3200,Tramadol 100mg Injection|Pain Injection|2800,Diclofenac 75mg Injection|Pain Injection|2000,Pentazocine 30mg|Pain Injection|3800,
+Cefuroxime 750mg Injection|Infection Injection|5500,Gentamicin 80mg Injection|Infection Injection|1800,Metronidazole 500mg IV|Infection IV|3800,Ciprofloxacin 200mg IV|Infection IV|5000,
+Normal Saline 1000ml|Drip|1500,Dextrose Saline 500ml|Drip|1800,Haemaccel 500ml|Drip|5500,Mannitol 20% 500ml|Brain Pressure|6500,
+Tetanus Toxoid 0.5ml|Vaccine|2800,Yellow Fever Vaccine|Vaccine|11000,Polio Vaccine|Vaccine|5500,MMR Vaccine|Vaccine|8500,BCG Vaccine|Vaccine|4500,
+Lidocaine 2% 20ml|Numbing|2200,Bupivacaine 0.5% 20ml|Anesthesia|3800,Ketamine 50mg/ml|Anesthesia|7500,Thiopentone 500mg|Anesthesia|8500,
+Atropine 1mg Injection|Heart Emergency|2800,Calcium Gluconate 10%|Emergency|3200,Sodium Bicarbonate 8.4%|Emergency|3800,
+Fentanyl Patch 50mcg|Chronic Pain|11000,Morphine Tablets 10mg|Chronic Pain|6500,Oxycodone 10mg|Chronic Pain|8500,Gabapentin 300mg Capsule|Nerve Pain|5200,Pregabalin 75mg Capsule|Nerve Pain|6800,Amitriptyline 25mg Tablets|Nerve Pain|3000,
+Duloxetine 30mg|Nerve Pain/Depression|5500,Venlafaxine 75mg|Depression|6500,Escitalopram 20mg|Depression|6500,Alprazolam 1mg|Anxiety|4800,Clonazepam 0.5mg|Anxiety|4800,
+Quetiapine 200mg|Mental Health|6500,Risperidone 1mg|Mental Health|5800,Olanzapine 5mg|Mental Health|6800,Chlorpromazine 100mg|Mental Health|3200,
+Levodopa 250mg + Carbidopa|Parkinson|8000,Donepezil 10mg|Dementia|8500,Memantine 10mg|Dementia|9500,
+Insulin Mixtard 30/70|Diabetes|9500,Insulin Actrapid 100IU|Diabetes|9000,Insulin Lantus 100IU|Diabetes|16000,Metformin 500mg Tablets|Diabetes|1400,Sitagliptin 50mg|Diabetes|7200,
+Amlodipine 5mg Tablets|Hypertension|1400,Enalapril 10mg Tablets|Hypertension|2000,Losartan 50mg Tablets|Hypertension|3000,Hydrochlorothiazide 25mg Tablets|Hypertension|1000,Bisoprolol 5mg|Hypertension/Heart|2800,
+Atorvastatin 20mg Tablets|Cholesterol|4200,Rosuvastatin 20mg|Cholesterol|5500,Fenofibrate 200mg|Cholesterol|4800,
+Allopurinol 300mg|Gout|2800,Colchicine 0.5mg|Gout|3200,Febuxostat 80mg|Gout|6500,
+Methotrexate 2.5mg|Arthritis|5500,Hydroxychloroquine 200mg|Arthritis|3800,Sulfasalazine 500mg|Arthritis|4200,
+Prednisolone 5mg Tablets|Inflammation|1200,Methylprednisolone 16mg|Inflammation|4800,Triamcinolone 40mg Injection|Joint Pain|5500,
+Vitamin D 50000IU Capsule|Vitamin D Deficiency|5500,Calcium 600mg + D3 Tablets|Bones|3800,Alendronate 70mg|Bones|6500,
+Ferrous Fumarate 200mg|Anemia|1800,Folic Acid + Iron Syrup 200ml|Anemia|2200,Erythropoietin 4000IU Injection|Anemia Kidney|16000,
+Lactulose 200ml Syrup|Constipation|3000,Senna 7.5mg Tablets|Constipation|1400,Glycerin Suppository 2g|Constipation|900,
+Ondansetron 8mg Tablets|Nausea|3000,Prochlorperazine 5mg|Nausea|2200,Cyclizine 50mg|Nausea|2800,
+Ranitidine 150mg Tablets|Ulcer|1500,Omeprazole 20mg Capsule|Ulcer|2400,Pantoprazole 40mg Tablets|Ulcer|3000,Esomeprazole 40mg Capsule|Ulcer|3800,Sucralfate 1g|Ulcer|3200,
+Simethicone 40mg|Gas/Bloating|1800,Charcoal + Simethicone Tablets|Gas|2000,Digestive Enzymes Capsules|Digestion|3800,
+Probiotics 10 Billion Capsules|Gut|5500,Prebiotics Powder|Gut|4500,Yogurt Probiotic Drink 200ml|Gut|2200,
+Cough Syrup Codeine 100ml|Severe Cough|3200,Cough Syrup Herbal 100ml|Cough|2800,Throat Lozenges Honey 24pcs|Throat|1400,Throat Spray 30ml|Throat|3200,
+Asthma Preventer Inhaler 200 Dose|Asthma|11000,Reliever Inhaler Blue 200 Dose|Asthma|5500,Nebulizer Solution 20ml|Asthma|7500,Prednisolone Asthma 5mg|Asthma|1800,
+Antihistamine Night Tablets|Allergy Sleep|1800,Fexofenadine 120mg|Allergy|2800,Desloratadine 5mg|Allergy|3200,Levocetirizine 5mg|Allergy|2200,
+Nasal Spray Steroid 120 Dose|Allergy Nose|5500,Nasal Spray Antihistamine 120 Dose|Allergy Nose|4800,Sinus Tablets 20pcs|Sinus|2800,
+Eczema Cream 100g|Eczema|3800,Psoriasis Cream 100g|Psoriasis|5500,Acne Cream Benzoyl Peroxide 5%|Acne|3200,Acne Tablets Doxycycline 100mg|Acne|3800,Retin-A Cream 0.05%|Acne|4800,
+Hair Growth Oil 200ml|Hair|4500,Anti-Dandruff Shampoo 200ml|Dandruff|3200,Ketoconazole Shampoo 2%|Dandruff|3800,
+Nail Fungus Treatment 10ml|Fungal Nail|5500,Wart Removal 10ml|Skin Wart|3200,Vitamin C Serum 30ml|Skin|6500,Sunscreen SPF 50 100ml|Skin Protection|5500,
+Viagra 100mg Tablets|Erectile|5500,Cialis 20mg|Erectile|6500,Delay Spray 15ml|Erectile|4500,Libido Capsules 30pcs|Libido|5500,
+Fertility Tablets Women 30pcs|Fertility|7500,Ovulation Test Kit 5pcs|Fertility Test|3800,Pregnancy Multivitamin 30pcs|Pregnancy|5500,Anti-Nausea Pregnancy Tablets|Pregnancy Nausea|2800,
+Baby Formula 800g|Baby|8500,Baby Vitamins 100ml|Baby|3200,Diaper Rash Cream 100g|Baby|2800,Baby Cough Syrup 100ml|Baby Cough|2200,Baby Paracetamol 60ml|Baby Fever|1400,
+ORS Orange 21.8g|Dehydration|700,ORS Lemon 21.8g|Dehydration|700,Zinc 20mg Tablets Kids|Diarrhea Kids|1200,
+Tetanus + Diphtheria Vaccine|Vaccine|6500,Flu Vaccine 0.5ml|Vaccine|13000,Pneumonia Vaccine|Vaccine|16000,Meningitis Vaccine|Vaccine|19000,
+Malaria Prophylaxis Malarone|Malaria Prevention|11000,Doxycycline Malaria Prevention 100mg|Malaria Prevention|3200,
+Travel Sickness Tablets 10pcs|Travel|1800,Motion Sickness Patch|Travel|3200,
+Insect Repellent Spray 100ml|Malaria Prevention|2800,Mosquito Net Treated|Malaria Prevention|5500,
+Hand Wash 500ml|Hygiene|1400,Dettol Soap 100g|Hygiene|1800,Toothpaste Sensitive 100g|Teeth|2800,Mouthwash 500ml|Teeth|3200,Toothache Gel 10g|Teeth Pain|2200,
+Ear Wax Removal Drops 10ml|Ear|2800,Hearing Aid Batteries 6pcs|Ear|3200,
+Contact Lens Solution 360ml|Eye|4500,Reading Glasses +1.5|Eye|5500,
+Joint Supplement Glucosamine 1500mg|Joints|7500,Collagen Powder 300g|Joints/Skin|8500,Protein Powder 1kg|Muscle|13000,Weight Gain Powder 500g|Weight Gain|11000,Weight Loss Tea Herbal 30 Bags|Weight|5500,
+Green Tea Capsules 60pcs|Antioxidant|3800,Ginkgo Biloba 120mg|Memory|5500,Ginseng 1000mg|Energy|6500,Maca Powder 200g|Energy/Libido|6000,
+Turmeric + Curcumin 500mg|Inflammation|4500,Black Seed Oil 100ml|Immunity|3800,Moringa Capsules 60pcs|Immunity|3200,Spirulina 100 Tablets|Immunity|4800,
+Honey Pure 500g|Natural|3200,Royal Jelly 30 Capsules|Immunity|7500,Propolis Spray 30ml|Throat Immunity|4500,
+Apple Cider Vinegar 500ml|Digestion|3800,Aloe Vera Juice 1L|Digestion|4500,
+Coconut Oil 500ml|Skin/Hair|3200,Shea Butter Pure 200g|Skin|2800,Cocoa Butter 200g|Skin|3200,
+Baby Oil 200ml|Baby Skin|2200,Petroleum Jelly 100g|Skin|1800,Moisturizing Lotion 400ml|Skin|3800,
+Antiperspirant 150ml|Sweat|3200,Deodorant Spray 150ml|Hygiene|2800,Body Wash 500ml|Hygiene|3800,
+Shampoo Anti-Hair Fall 300ml|Hair|4500,Conditioner 300ml|Hair|3800,Hair Vitamins 60pcs|Hair|6500,
+Nail Polish Remover 100ml|Nails|1800,Hand Cream 100ml|Skin|2800,Foot Cream 100ml|Feet|3200,
+First Aid Kit Large|Emergency|8500,Hot Water Bottle 2L|Pain|3200,Ice Pack Gel|Pain/Swelling|2800,Back Support Belt Large|Back Pain|8500,Knee Support Medium|Knee Pain|6500,
+Digital Thermometer|Equipment|3800,Infrared Thermometer|Equipment|8500,Pulse Oximeter Fingertip|Equipment|13000,Glucometer + 50 Strips|Equipment|16000,BP Monitor Digital Upper Arm|Equipment|22000,
+Stethoscope Classic|Equipment|11000,Weighing Scale Digital|Equipment|13000,Height Measure Tape|Equipment|5500,
+Crutches Pair|Mobility|16000,Wheelchair Standard|Mobility|85000,Walking Stick Adjustable|Mobility|8500,
+Hospital Gown|Clothing|5500,Surgical Mask Box 50pcs|Hygiene|5500,Examination Gloves Box 100pcs|Hygiene|6500,
+IV Cannula 18G|Hospital|1200,Syringe 5ml 10pcs|Hospital|600,Needle 21G 10pcs|Hospital|400,Cotton Roll 500g|Hospital|1400,Gauze 100pcs|Hospital|1200,Adhesive Tape 5cm|Hospital|900,
+Urine Test Strips 100pcs|Test|4500,Malaria Rapid Test Kit|Test|2200,HIV Test Kit|Test|3200,Hepatitis B Test Kit|Test|4500,
+Vitamin B1 100mg|Nerves|1800,Vitamin B6 50mg|Nerves|2000,Vitamin B12 Injection 1000mcg|Nerves|4500,Folic Acid Injection 15mg|Anemia|3200,
+Iron Dextran Injection 100mg|Anemia|5500,Vitamin C Injection 500mg|Immunity|3800,Vitamin D Injection 200000IU|Vitamin D|6500,
+Calcium Injection 10ml|Emergency|3200,Magnesium Injection 50%|Emergency|3800,Potassium Injection 10ml|Emergency|3200,
+Sodium Chloride Injection 10ml|Emergency|2200,Glucose 50% Injection 50ml|Low Sugar Emergency|3800,
+Adrenaline 1mg Injection|Emergency|3200,Noradrenaline 4mg|Emergency|8500,Dopamine 200mg|Emergency|7500,
+Heparin 5000IU Injection|Blood Thinner|7500,Enoxaparin 40mg Injection|Blood Thinner|13000,Aspirin Injection 100mg|Heart Emergency|5500,
+Streptokinase 1.5M IU|Heart Emergency|26000,Alteplase 50mg|Stroke Emergency|52000,
+Mannitol 20% 500ml|Brain Swelling|7500,Furosemide 40mg Injection|Heart Emergency|2200,
+Oxytocin 10IU Injection|Delivery Emergency|2800,Misoprostol 200mcg Tablets|Delivery|3200,Magnesium Sulphate 50% Injection|Pregnancy Emergency|4500,
+Ergometrine 0.5mg Injection|Delivery|3200,Carbetocin 100mcg|Delivery|8500,
+Vitamin K 10mg Injection|Newborn/Bleeding|2200,Tranexamic Acid 500mg Tablets|Bleeding|4500,Phytomenadione 10mg|Bleeding|3800,
+Anti-Snake Venom 10ml|Snake Bite|26000,Anti-Tetanus Serum 1500IU|Wound Emergency|8500,Anti-Rabies Immunoglobulin|Dog Bite Emergency|21000,
+Activated Charcoal 50g|Poison|2800,Naloxone 0.4mg|Overdose Emergency|8500,Flumazenil 0.5mg|Overdose|13000,
+Hydrocortisone 200mg Injection|Allergy Emergency|3200,Chlorpheniramine 10mg Injection|Allergy Emergency|2200,Promethazine 25mg Injection|Allergy/Nausea|2800,
+Metoclopramide 10mg Injection|Nausea Emergency|2200,Ondansetron 4mg Injection|Nausea Emergency|3800,
+Tramadol 100mg Injection|Pain Emergency|3200,Morphine 10mg Injection|Pain Emergency|6500,Pethidine 100mg Injection|Pain Emergency|5500,
+Diazepam 10mg Injection|Seizure Emergency|3200,Phenobarbitone 200mg|Seizure|4500,Levetiracetam 500mg|Seizure|7500,
+Insulin Regular 100IU|Diabetes Emergency|9500,Glucagon 1mg Injection|Low Sugar Emergency|11000,
+Salbutamol Nebulizer 5mg/2.5ml|Asthma Emergency|6500,Ipratropium Nebulizer 250mcg|Asthma Emergency|7500,Aminophylline 250mg Injection|Asthma Emergency|4500,
+Ceftriaxone 500mg Injection|Infection|3800,Cefotaxime 1g|Infection|5500,Metronidazole 500mg IV 100ml|Infection IV|3800,Amoxicillin 500mg Capsule|Infection|3000,
+Azithromycin 500mg Tablets|Infection|4800,Doxycycline 100mg Capsule|Infection|2600,Levofloxacin 500mg Tablets|Infection|5800,
+Fluconazole 150mg Capsule|Fungal|3800,Clotrimazole 500mg Pessary|Fungal|2800,Itraconazole 100mg Capsule|Fungal|5800,
+Acyclovir 400mg Tablets|Viral|4800,Valacyclovir 500mg|Viral|8500,
+Tenofovir 300mg Tablets|HIV/Hepatitis|9500,Emtricitabine 200mg|HIV|7500,Efavirenz 600mg|HIV|5500,Dolutegravir 50mg Tablets|HIV|8500`;
+
+let _seen={}; let DRUG_DB = DRUG_DB_STR.split(',').filter(s=>s.includes('|')).map(s=>{ let p=s.split('|'); return {name:p[0].trim(), cond:p[1].trim(), price:parseInt(p[2])||1000}; }).filter(d=>!_seen[d.name.toLowerCase()]&&(_seen[d.name.toLowerCase()]=1));
+let patients = JSON.parse(localStorage.getItem('medicare_patients')||'[]');
+let stock = JSON.parse(localStorage.getItem('medicare_drugs')||'[]');
+let prescriptions = JSON.parse(localStorage.getItem('medicare_prescriptions')||'[]');
+// Helper: Get real price from DRUG_DB
+function getDrugPrice(drugName){
+  let found = DRUG_DB.find(d => d.name.trim().toLowerCase() === drugName.trim().toLowerCase());
+  return found ? parseInt(found.price) || 0 : 0;
+}
+let currentDrugs = [];
+let selectedDrugObj = null;
+
+function showTab(t){
+  ['prescribe','view','stock'].forEach(x=>{
+    document.getElementById('panel-'+x).style.display = x===t?'block':'none';
+    document.getElementById('tab'+(x==='prescribe'?1:x==='view'?2:3)).classList.toggle('active', x===t);
+  });
+  if(t==='view') renderRx(); if(t==='stock') renderStock();
+}
+function getAllDrugs(){
+  return [...DRUG_DB, ...stock.map(s=>({name:s.name,cond:s.cat||'Stock',price:s.price}))];
+}
+
+function searchDrug(){
+  let q=document.getElementById('drugSearch').value.toLowerCase().trim();
+  let box=document.getElementById('suggest');
+  if(q.length<2){ box.style.display='none'; return; }
+  let found=getAllDrugs().filter(d=>d.name.toLowerCase().includes(q)||d.cond.toLowerCase().includes(q));
+  if(!found.length){ box.innerHTML='<div>No drug found</div>'; box.style.display='block'; return; }
+  box.innerHTML=found.map((d,i)=>`<div onclick="pickDrug('${d.name.replace(/'/g,"\\'")}')">${d.name} - ${d.cond}</div>`).join('');
+  box.style.display='block';
+}
+const ALLERGY_MAP={penicillin:['amoxicillin','augmentin','ampicillin','flucloxacillin','clavulan'],sulfa:['septrin','sulfasalazine','sulphur','sulfadiazine'],aspirin:['aspirin','ibuprofen','diclofenac','naproxen','mefenamic'],nsaid:['aspirin','ibuprofen','diclofenac','naproxen','mefenamic']};
+function allergyWarning(label,drug){
+  let p=patients.find(x=>label===x.name+' - '+x.phone); if(!p) return '';
+  let a=(p.allergy||'').toLowerCase(), d=drug.toLowerCase();
+  if(!a||a==='none') return '';
+  if(a.includes(d.split(' ')[0])) return p.name+' has a listed allergy: '+p.allergy;
+  for(let k in ALLERGY_MAP) if(a.includes(k)&&ALLERGY_MAP[k].some(x=>d.includes(x))) return p.name+' is allergic to '+p.allergy+' ('+drug+' is related)';
+  return '';
+}
+function pickDrug(name){
+  selectedDrugObj=getAllDrugs().find(d=>d.name===name); if(!selectedDrugObj) return;
+  document.getElementById('selDrug').value=selectedDrugObj.name+' - '+selectedDrugObj.cond;
+  document.getElementById('drugSearch').value=selectedDrugObj.name;
+  document.getElementById('suggest').style.display='none';
+}
+function addDrugToList(){
+  if(!selectedDrugObj){ alert('Search and pick a drug first'); return; }
+  let w=allergyWarning(document.getElementById('pPatient').value,selectedDrugObj.name);
+  if(w && !confirm('⚠️ ALLERGY WARNING\n\n'+w+'\n\nAdd anyway?')) return;
+  let v=id=>document.getElementById(id).value;
+  currentDrugs.push({name:selectedDrugObj.name,price:selectedDrugObj.price,qty:parseInt(v('qty'))||1,dosage:v('dosage'),freq:v('freq'),dur:v('duration'),food:v('food')});
+  selectedDrugObj=null; document.getElementById('selDrug').value=''; document.getElementById('drugSearch').value=''; document.getElementById('qty').value=1;
+  renderCurrent();
+}
+function removeDrug(i){ currentDrugs.splice(i,1); renderCurrent(); }
+function renderCurrent(){
+  document.getElementById('currentList').innerHTML=currentDrugs.map((d,i)=>`<tr><td><b>${d.name}</b> x${d.qty}<br><span style="font-size:12px">₦${d.price.toLocaleString()} each • ${d.food}</span> <button onclick="removeDrug(${i})" style="color:#dc2626;border:none;background:none;cursor:pointer">✕</button></td><td>${d.dosage}</td><td>${d.freq}</td><td>${d.dur}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:#94a3b8">No drug added yet - search above</td></tr>';
+}
+function addPrescription(){
+  let patient=document.getElementById('pPatient').value; let doctor=document.getElementById('pDoctor').value; let diag=document.getElementById('pDiag').value||'General';
+  if(!['Doctor','Admin'].includes(localStorage.getItem('medicare_role'))){ alert('Only a Doctor can prescribe.'); return; }
+  if(!patient||!patients.length){ alert('Select patient first'); return; }
+  if(!currentDrugs.length){ alert('Search and select at least 1 drug first'); return; }
+  prescriptions.unshift({id:Date.now(), patient, doctor, diag, drugs: currentDrugs.map(d => ({...d, price: getDrugPrice(d.name) || d.price || 0})), instruction:document.getElementById('instruction').value||'', status:'Pending', time:new Date().toLocaleString()});
+  localStorage.setItem('medicare_prescriptions', JSON.stringify(prescriptions));
+  currentDrugs=[]; renderCurrent(); document.getElementById('selDrug').value=''; document.getElementById('drugSearch').value='';
+  document.getElementById('msg').style.color='green'; document.getElementById('msg').innerText='✅ Prescription sent to Pharmacy for '+patient;
+  renderRx(); alert('✅ Prescription sent! Go to View Prescriptions tab to dispense.');
+}
+function renderRx(){
+  let q=(document.getElementById('searchRx')?.value||'').toLowerCase();
+  prescriptions=JSON.parse(localStorage.getItem('medicare_prescriptions')||'[]');
+  let pend=prescriptions.filter(r=>r.status==='Pending').length;
+  document.getElementById('pendingCount').innerText=pend?'('+pend+')':'';
+  let list=prescriptions.filter(r=>(r.patient||'').toLowerCase().includes(q));
+  document.getElementById('rxTable').innerHTML=list.map(p=>`<tr><td><b>${p.patient}</b><br><span style="font-size:12px">${p.time||''}</span></td><td>${p.doctor||''}</td><td>${p.diag||''}</td><td>${(p.drugs||[]).map(d=>`<b>${d.name}</b> x${d.qty||1} - ${d.dosage||''}, ${d.freq||''}, ${d.dur||''}`).join('<br>')}${p.instruction?`<br><i style="font-size:12px">${p.instruction}</i>`:''}</td><td><span class="badge ${p.status==='Pending'?'pending':'dispensed'}">${p.status||'Pending'}</span></td><td>${p.status==='Pending'?`<button onclick="dispense(${p.id})" style="background:#16a34a;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer">Dispense</button> `:''}<button onclick="deleteRx(${p.id})" style="color:#dc2626;border:none;background:none;cursor:pointer">Delete</button></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px">No prescriptions yet</td></tr>';
+}
+function dispense(id){
+  if(!['Pharmacist','Admin'].includes(localStorage.getItem('medicare_role'))){ alert('Only a Pharmacist can dispense.'); return; }
+  let rx=prescriptions.find(r=>r.id===id); if(!rx) return;
+  let find=d=>stock.find(x=>x.name.toLowerCase()===d.name.toLowerCase());
+  let short=rx.drugs.filter(d=>find(d)&&find(d).qty<(d.qty||1)).map(d=>d.name);
+  if(short.length&&!confirm('Not enough stock for: '+short.join(', ')+'\nDispense anyway?')) return;
+  rx.drugs.forEach(d=>{ let s=find(d); if(s) s.qty=Math.max(0,s.qty-(d.qty||1)); });
+  rx.status='Dispensed'; rx.dispensedBy=localStorage.getItem('medicare_user'); rx.dispensedAt=new Date().toLocaleString();
+  localStorage.setItem('medicare_prescriptions',JSON.stringify(prescriptions)); localStorage.setItem('medicare_drugs',JSON.stringify(stock));
+  renderRx(); renderStock(); alert('✅ Dispensed to '+rx.patient);
+}
+function deleteRx(id){ if(confirm('Delete prescription?')){ prescriptions=prescriptions.filter(r=>r.id!==id); localStorage.setItem('medicare_prescriptions',JSON.stringify(prescriptions)); renderRx(); } }
+function addStock(){
+  let name = document.getElementById('dName').value.trim();
+  let price = parseInt(document.getElementById('dPrice').value);
+  let qty = parseInt(document.getElementById('dQty').value);
+  if(!name || !price || !qty){ alert('Fill all'); return; }
+  stock.push({id:Date.now(), name, price, qty, cat:document.getElementById('dCat').value});
+  localStorage.setItem('medicare_drugs', JSON.stringify(stock));
+  renderStock();
+}
+function renderStock(){
+  document.getElementById('stockTable').innerHTML=stock.map(d=>`<tr><td><b>${d.name}</b></td><td>₦${d.price}</td><td>${d.qty}</td><td><button onclick="delStock(${d.id})" style="color:#dc2626;border:none;background:none;cursor:pointer">Delete</button></td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:#94a3b8">No stock yet - Add above or dispense go reduce stock</td></tr>';
+}
+function delStock(id){ stock=stock.filter(d=>d.id!==id); localStorage.setItem('medicare_drugs', JSON.stringify(stock)); renderStock(); }
+function init(){
+  document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+  document.getElementById('drugCount').innerText=DRUG_DB.length;
+  document.getElementById('pPatient').innerHTML=patients.length?patients.map(p=>`<option>${p.name} - ${p.phone}</option>`).join(''):'<option>No patient - register patient first</option>';
+  renderRx(); renderStock();
+}
+function logout(){ localStorage.removeItem('medicare_user'); window.location.href='login.html'; }
+init();
+</script>
+</body>
+</html>

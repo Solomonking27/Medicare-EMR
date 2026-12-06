@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>if(!localStorage.getItem("medicare_user"))location.replace("login.html")</script>
+<title>Medicare EMR - Reports</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#f1f5f9;display:flex}
+.sidebar{width:220px;background:#0f172a;color:white;min-height:100vh;padding:20px;position:fixed}
+.sidebar h2{font-size:22px} .sidebar h2 span{color:#38bdf8}
+.sidebar a{display:block;color:#cbd5e1;text-decoration:none;padding:11px 10px;border-radius:8px;margin-top:8px;font-size:14px}
+.sidebar a.active,.sidebar a:hover{background:#1e293b;color:white}
+.main{margin-left:220px;flex:1;padding:25px}
+.card{background:white;border-radius:12px;padding:20px;margin-top:20px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:15px;margin-top:20px}
+.cards .card{margin:0} .cards h3{font-size:24px;margin-top:6px} small{color:#64748b}
+label{font-size:13px;font-weight:bold;color:#334155;display:block;margin-top:12px}
+input,select{width:100%;padding:11px;margin-top:6px;border:1px solid #cbd5e1;border-radius:8px}
+.btn{background:#0284c7;color:white;border:none;padding:11px 16px;border-radius:8px;font-weight:bold;margin-top:14px;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px} th,td{padding:10px;text-align:left;border-bottom:1px solid #e2e8f0} th{background:#f8fafc}
+@media(max-width:700px){.sidebar{display:none}.main{margin-left:0}}
+@media print{.sidebar,.btn{display:none}.main{margin:0}}
+</style></head><body>
+<div class="sidebar"><h2>Medicare <span>EMR</span></h2><p style="font-size:12px;color:#94a3b8" id="userInfo"></p>
+<a href="index.html">🏠 Dashboard</a><a href="patients.html">👥 Patients</a><a href="appointments.html">📅 Appointments</a><a href="staff.html">👨‍⚕️ Doctors & Staff</a><a href="pharmacy.html">💊 Pharmacy</a><a href="lab.html">🧪 Laboratory</a><a href="billings.html">💰 Billing</a><a href="reports.html" class="active">📊 Reports</a><a href="settings.html">⚙️ Settings</a><a href="login.html" onclick="logout()">🚪 Logout</a></div>
+<div class="main"><h1>📊 Reports</h1><p style="color:#64748b;font-size:13px">Live summary from your hospital data</p>
+<div class="cards" id="cards"></div>
+<div class="card"><h3>💳 Outstanding Balances</h3><table><thead><tr><th>Patient</th><th>Date</th><th>Total</th><th>Paid</th><th>Balance</th></tr></thead><tbody id="owing"></tbody></table></div>
+<div class="card"><h3>💊 Most Prescribed Drugs</h3><table><thead><tr><th>Drug</th><th>Qty prescribed</th></tr></thead><tbody id="top"></tbody></table></div>
+<div class="card"><button class="btn" onclick="window.print()">🖨️ Print Report</button> <button class="btn" onclick="csv()">⬇️ Export Bills (CSV)</button></div>
+</div><script>const g=k=>JSON.parse(localStorage.getItem(k)||'[]'),N=n=>'₦'+(n||0).toLocaleString(),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('userInfo').innerText=(localStorage.getItem('medicare_user')||'Staff')+' • '+(localStorage.getItem('medicare_role')||'');
+function logout(){['medicare_user','medicare_role','medicare_mode'].forEach(k=>localStorage.removeItem(k));}
+function dl(name,text,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();}
+
+const P=g('medicare_patients'),A=g('medicare_appts'),L=g('medicare_labs'),R=g('medicare_prescriptions'),B=g('medicare_bills'),S=g('medicare_drugs');
+const billed=B.reduce((s,b)=>s+(b.total||0),0),paid=B.reduce((s,b)=>s+(b.paid||0),0);
+const c=(l,v)=>`<div class="card"><small>${l}</small><h3>${v}</h3></div>`;
+document.getElementById('cards').innerHTML=c('Patients',P.length)+c('Appointments',A.length)+c('Done / Cancelled',A.filter(a=>a.status==='Done').length+' / '+A.filter(a=>a.status==='Cancelled').length)+c('Prescriptions',R.length)+c('Lab tests requested',L.reduce((n,l)=>n+l.tests.length,0))+c('Total billed',N(billed))+c('Collected',N(paid))+c('Outstanding',N(billed-paid))+c('Low-stock drugs',S.filter(d=>d.qty<=10).length);
+const owe=B.filter(b=>b.balance>0);
+document.getElementById('owing').innerHTML=owe.map(b=>`<tr><td>${esc(b.patient)}</td><td>${esc(b.date)}</td><td>${N(b.total)}</td><td>${N(b.paid)}</td><td><b>${N(b.balance)}</b></td></tr>`).join('')||'<tr><td colspan="5" style="color:#94a3b8">No outstanding balances</td></tr>';
+const cnt={};R.forEach(r=>(r.drugs||[]).forEach(d=>cnt[d.name]=(cnt[d.name]||0)+(d.qty||1)));
+document.getElementById('top').innerHTML=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([n,q])=>`<tr><td>${esc(n)}</td><td>${q}</td></tr>`).join('')||'<tr><td colspan="2" style="color:#94a3b8">No prescriptions yet</td></tr>';
+function csv(){let rows=[['Date','Patient','Total','Paid','Balance']].concat(B.map(b=>[b.date,b.patient,b.total,b.paid,b.balance]));dl('bills.csv',rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv');}
+</script></body></html>
