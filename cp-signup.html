@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="auth.js" data-area="login-cp"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Community Pharmacy Sign Up - MediCare EMR</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Arial,sans-serif}
+  body{background:#f0f4f0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .wrap{width:100%;max-width:520px}
+  .top{text-align:center;margin-bottom:18px}
+  .logo{font-size:42px;margin-bottom:6px}
+  .top h1{font-size:28px;color:#0f3d24}
+  .top h1 span{color:#1a7a4a}
+  .top p{color:#666;font-size:14px;margin-top:4px}
+  .card{background:#fff;border-radius:16px;padding:26px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+  .card h2{font-size:19px;color:#222;text-align:center}
+  .card .sub{font-size:13px;color:#777;text-align:center;margin:6px 0 18px}
+  .roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}
+  .role{border:2px solid #e5e5e5;border-radius:12px;padding:14px 10px;text-align:center;cursor:pointer}
+  .role.active{border-color:#1a7a4a;background:#eaf7ef}
+  .role .icon{font-size:24px;margin-bottom:4px}
+  .role b{display:block;font-size:13px;color:#222}
+  .role small{font-size:11px;color:#777}
+  label{display:block;font-size:13px;color:#333;margin:12px 0 6px;font-weight:600}
+  input{width:100%;padding:13px 14px;border:2px solid #e5e5e5;border-radius:10px;font-size:14px;outline:none}
+  input:focus{border-color:#1a7a4a}
+  #errorMsg{display:none;background:#fdecea;color:#b3261e;border-radius:10px;padding:11px 13px;font-size:13px;margin:12px 0}
+  .btn{width:100%;padding:14px;border:0;border-radius:10px;background:#1a7a4a;color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin-top:14px}
+  .btn:hover{background:#14663d}
+  .login{text-align:center;margin-top:16px;font-size:13px;color:#555}
+  .login a{color:#1a7a4a;font-weight:700;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="logo">💊</div>
+    <h1>MediCare <span>EMR</span></h1>
+    <p>Community Pharmacy &bull; Abuja</p>
+  </div>
+  <div class="card">
+    <h2>Create your staff account</h2>
+    <p class="sub">Community Pharmacy only</p>
+
+    <label>Full Name</label>
+    <input type="text" id="fullname" placeholder="e.g Chidinma Okafor">
+
+    <label>Email / Username</label>
+    <input type="text" id="email" placeholder="e.g chidinma@medicare.ng">
+
+    <label>Choose Your Role</label>
+    <div class="roles">
+      <div class="role active" onclick="selectRole(this,'Pharmacist')">
+        <div class="icon">💊</div><b>Pharmacist</b><small>Community Pharmacy</small>
+      </div>
+      <div class="role" onclick="selectRole(this,'Pharmacy Technician')">
+        <div class="icon">🧪</div><b>Pharmacy Technician</b><small>Community Pharmacy</small>
+      </div>
+      <div class="role" onclick="selectRole(this,'Cashier')">
+        <div class="icon">🧾</div><b>Cashier</b><small>Community Pharmacy</small>
+      </div>
+      <div class="role" onclick="selectRole(this,'Admin')">
+        <div class="icon">🛡️</div><b>Admin</b><small>All Access</small>
+      </div>
+    </div>
+
+    <label>Password</label>
+    <input type="password" id="password" placeholder="Create password">
+
+    <label>Confirm Password</label>
+    <input type="password" id="confirm" placeholder="Type password again">
+
+    <div id="errorMsg"></div>
+    <button class="btn" onclick="signup()">Create Account</button>
+    <div class="login">Already have an account? <a href="cp-login.html">Login</a></div>
+  </div>
+</div>
+
+<script>
+let selectedRole = 'Pharmacist';
+function selectRole(el, role){
+  selectedRole = role;
+  document.querySelectorAll('.role').forEach(r=>r.classList.remove('active'));
+  el.classList.add('active');
+}
+function signup(){
+  let name = document.getElementById('fullname').value.trim();
+  let email = document.getElementById('email').value.trim();
+  let pass = document.getElementById('password').value.trim();
+  let confirm = document.getElementById('confirm').value.trim();
+  let err = document.getElementById('errorMsg');
+
+  if(!name || !email || !pass){
+    err.style.display='block';
+    err.innerText='Please fill all fields';
+    return;
+  }
+  if(pass.length < 8){ err.style.display='block'; err.innerText='Password must be at least 8 characters'; return; }
+  if(pass !== confirm){
+    err.style.display='block';
+    err.innerText='Passwords do not match';
+    return;
+  }
+
+  let users = JSON.parse(localStorage.getItem('medicare_users') || '[]');
+  if(selectedRole==='Admin' && users.some(u=>(u.service||(['Pharmacy Technician','Cashier'].includes(u.role)?'community-pharmacy':'hospital'))==='community-pharmacy')){ err.style.display='block'; err.innerText='Admin accounts can only be created by an existing Admin (Settings → Staff Accounts).'; return; }
+  if(users.find(u=>u.email===email)){
+    err.style.display='block';
+    err.innerText='This email already exists. Please login.';
+    return;
+  }
+
+  users.push({name:name, email:email, password:pass, role:selectedRole, service:'community-pharmacy'});
+  localStorage.setItem('medicare_users', JSON.stringify(users));
+  alert('Account created for ' + selectedRole + '. Please login.');
+  window.location.href='cp-login.html';
+}
+</script>
+</body>
+</html>
