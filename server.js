@@ -75,5 +75,5 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(__dirname);
 app.listen(PORT, () => console.log(`Medicare EMR running on http://localhost:${PORT}`));
